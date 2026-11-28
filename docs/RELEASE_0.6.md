@@ -4,6 +4,7 @@ The 0.6 series improves task usability and introduces optional task progress. Th
 
 ## Versions
 
+- [0.6.2 — Easier drops and lighter dragging](#v0-6-2)
 - [0.6.1 — iOS 17 drag geometry](#v0-6-1)
 - [0.6.0 — Task usability and optional progress](#v0-6-0)
 

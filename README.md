@@ -20,7 +20,7 @@ This does not claim to solve every accessibility need. It is a foundation intend
 
 | Action | Result |
 | --- | --- |
-| Tap unused space in the plan list | Opens the new-task sheet |
+| Tap the empty Active page or the space below its last group | Opens the new-task sheet |
 | Enter a task title, optional group and description, then tap **Add** | Saves a task on the device |
 | Tap a task’s completion circle | Marks it complete or incomplete |
 | Tap task text | Opens task details without changing completion |
@@ -29,7 +29,7 @@ This does not claim to solve every accessibility need. It is a foundation intend
 | Remove a completed task | Offers Archive or confirmed permanent deletion |
 | Copy a completed or archived task | Opens a prefilled new task; Add selects Active and Cancel retains the original page/scroll |
 | Restore an archived task | Returns it to Completed without restarting reminders |
-| Press and hold a task | Lifts it above the list while nearby tasks preview their new positions |
+| Drag vertically from Active task text | Lifts the task and previews its new position |
 | Enable notifications | Chooses daily or weekly frequency, weekday for weekly reminders, time, and whether to repeat until completion |
 
 When Active is empty, the whole content area opens a new task, as does the Active heading or its Add button. The empty state has a short instruction without an illustration or a duplicate Add button. Navigation remains available.
@@ -91,23 +91,29 @@ PlanningApp/
 │   ├── AppPreferences.swift           # Persisted app preferences
 │   ├── AppAppearance.swift            # System, Light, and Dark preferences
 │   ├── FloatingNavigationState.swift  # Tabs and scroll-collapse rules
-│   └── TaskItem.swift                 # Task, group, and reminder data
+│   ├── TaskItem.swift                 # Task, group, and reminder data
+│   └── TaskProgress.swift             # Ordered progress labels and their configuration
 ├── Services/
 │   ├── NotificationManager.swift      # Local notification scheduling
 │   ├── SampleTaskData.swift           # Bundled demonstration data
 │   └── TaskStore.swift                # On-device JSON persistence
 ├── Views/
-│   ├── AddTaskView.swift              # Unified create/details editor
+│   ├── AddTaskView.swift              # TaskEditorView for add, edit and copy, plus New group
 │   ├── PlanningRootView.swift         # Four-tab app shell
 │   ├── FloatingNavigationBar.swift    # Expanding floating navigation
 │   ├── ArchiveView.swift              # Archived task list and read-only details
 │   ├── AppSettingsView.swift          # Appearance, interaction, permissions, and About
+│   ├── NotificationSettingsView.swift # ReminderScheduleFields used in the task editor
+│   ├── TaskProgressSettingsView.swift # Label editors, task slider and card indicator
+│   ├── TaskRemovalButton.swift        # Revealed Delete and Remove actions
 │   ├── TaskScrollObserver.swift       # iOS 17+ scroll reporting
 │   └── TaskListView.swift             # Active and completed lists
 ├── Resources/
 │   └── SampleTasks.json               # Active, completed, and archived samples
 └── PlanningApp.swift                   # App entry point
 ```
+
+Start at `PlanningRootView` to trace a destination. Task renaming and reminder editing both run through `TaskEditorView`. The standalone `RenameTaskView` and `NotificationSettingsView` have no callers in the current app.
 
 ### Try the sample tasks
 
@@ -122,7 +128,7 @@ xcodebuild test -project PlanningApp.xcodeproj -scheme PlanningApp \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
 ```
 
-Use a simulator name installed on your Mac. [The 0.6 release notes](docs/RELEASE_0.6.md#v0-6-0) record implemented behavior, validation evidence, and device checks.
+Use a simulator name installed on your Mac. [The 0.6.2 release notes](docs/RELEASE_0.6.md#v0-6-2) record shipped behavior, validation evidence, and device checks.
 
 See [performance notes and the phone comparison steps](docs/PERFORMANCE.md) for the separate optimization follow-up.
 
@@ -131,6 +137,7 @@ Additional project documents:
 - Release history lives in one document per minor series: [0.4](docs/RELEASE_0.4.md), [0.5](docs/RELEASE_0.5.md), and [0.6](docs/RELEASE_0.6.md). Each patch has its own version section; add future patch notes to the matching series document.
 
 - [Interface conventions](docs/UX_CONVENTIONS.md) define action wording, text layout, and shared page behavior.
+- [The 0.6.2 interface review](docs/UI_DESIGN_REVIEW.md) maps the live screens and records proposed patch changes with simulator evidence and Apple design guidance.
 
 - `TESTINGMETHODOLOGY.md` defines the tests-first, TDD, BDD, and release-validation approach.
 - `InternalDocs/IMPLEMENTATION_PLAN.md` explains the original intentionally lean scope.
@@ -153,7 +160,7 @@ The app defaults to dark appearance and stores appearance and interaction prefer
 The current implementation is designed around these baseline checks:
 
 - A first-time user sees a clear empty state and an instruction for adding a task.
-- Primary actions live where users expect them: completion on the left and settings on the right.
+- The leading circle changes completion. Task text and the trailing Active cog open details.
 - Each task action has an accessibility label, including the completion area and task-details cog.
 - System controls and font styles support Dynamic Type. At accessibility text sizes the bottom bar uses icons with full VoiceOver labels and the system large-content viewer.
 - The navigation circle is 60 points wide; tab targets are at least 44 points. VoiceOver keeps the bar expanded.
@@ -167,11 +174,10 @@ Before calling this production-ready, test it with VoiceOver, larger accessibili
 
 The code intentionally leaves room for exploration rather than hiding everything behind frameworks. Good next experiments include:
 
-1. Move tasks between groups by dragging (planned for 0.3.0).
-2. Add a due date to `TaskItem`.
-3. Support task filters without losing the simple default screen.
-4. Add unit tests for persistence and notification scheduling decisions.
-5. Test and improve VoiceOver focus order and extra-large Dynamic Type layouts.
+1. Add a due date to `TaskItem`.
+2. Support task filters without losing the simple default screen.
+3. Extend the existing persistence and reminder tests as behavior changes.
+4. Test and improve VoiceOver focus order and extra-large Dynamic Type layouts.
 
 ## Working with Git
 
