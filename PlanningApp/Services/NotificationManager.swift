@@ -1,6 +1,6 @@
 import UserNotifications
 
-enum ReminderIssue: Error, Equatable {
+enum ReminderIssue: String, Error, Codable {
     case denied, unavailable
 
     var message: String {

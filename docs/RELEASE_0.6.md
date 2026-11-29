@@ -321,7 +321,7 @@ The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior.
 - A quick swipe scrolls Active. A hold followed by movement reorders or transfers a task. Both the ellipsis menu and assistive technologies can move a task one position within its group and stage.
 - Dirty task, copy and label drafts offer Keep Editing and Discard Changes. New group and label-name editors open within their parent sheets. The Description field exposes its own accessibility label.
 - Large-text task titles use the full row width. Task cards display a named stage, and the revealed Active Delete action has a 44-point minimum label height.
-- Denied permission and other scheduling errors keep the saved task and expose recovery actions. Notification taps open the referenced task after any open editor closes.
+- Denied permission and other scheduling errors keep the saved task and expose recovery actions after relaunch. Retry uses the saved reminder. When enabling a reminder in a draft with permission denied, Open Settings and then save the draft. Notification taps open the referenced task after any open editor closes.
 - An original checklist icon identifies Planning on the Home Screen and in notifications.
 
 ### Validation
@@ -337,6 +337,14 @@ The initial runs included simulator event timeouts. On the SE, a scrolled task t
 On the SE, the empty Description field exposed its label. In the long Completed fixture, the contrast audit still flagged light tab captions and row text underneath the floating bar. With just three completed tasks, the row warnings disappeared while the three unselected Light captions still triggered warnings. Sampling the 5th and 95th percentile relative luminances inside each caption gave ratios of 12.6–17.9:1 in Light and 9.8–15.3:1 in Dark. These measurements describe these captures only.
 
 The matched Debug scroll check used the same iPhone 17 Pro simulator, bundled sample list, swipe and navigation expansion over three measured launches per build. Mean elapsed time went from 3.164 s on 0.6.2 to 3.588 s on 0.6.3. Mean app CPU time rose from 3.462 s to 3.852 s. Patch elapsed samples ranged from 2.602 s to 4.082 s. The workflow includes UI automation and system animations. The separate cold-collection and repeated-read benchmarks also passed on both runtimes.
+
+### Reminder recovery follow-up
+
+A scheduling result updates the last committed snapshot, preserving any in-flight drag preview. Completion, deletion and disabling a reminder clear its failure in the same atomic save as the task change. Existing snapshots with no recovery information still load.
+
+The follow-up passed all 84 unit tests and both reminder UI regressions on the iPhone SE (iOS 17.2) and iPhone 17 Pro (iOS 26.5) simulators. The routing test backgrounds a dirty draft, injects a sample reminder, keeps editing, then discards the draft and verifies the destination tab and task title. The unsigned iPhone Release build passed.
+
+A matched Debug fixture on the iPhone SE simulator (iOS 17.2) counted snapshot writes for one task. Both revisions wrote once to add it. The previous build made no further writes and lost the failure on cold reopen. The fix wrote once when scheduling failed and once when retry succeeded. A retry with the same failure and 50 repeated issue reads added zero writes. These counts measure persistence behavior.
 
 ### Phone checks
 

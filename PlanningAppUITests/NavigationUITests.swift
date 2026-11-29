@@ -535,6 +535,43 @@ extension NavigationUITests {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
     }
 
+    func testReminderOpensCompletedTaskAfterDirtyDraftCloses() {
+        app.terminate()
+        app.launchEnvironment["PLANNING_TEST_BACKGROUND_REMINDER_ID"] = "e98338db-39bc-51a8-9ffe-42894f82ea94"
+        app.launch()
+        app.buttons["task.add"].tap()
+        let title = app.textFields["task.title"]
+        title.tap()
+        title.typeText("Unfinished draft")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(title.value as? String, "Unfinished draft")
+        app.buttons["Cancel"].tap()
+        app.buttons["Keep Editing"].tap()
+        XCTAssertEqual(title.value as? String, "Unfinished draft")
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
+        XCTAssertTrue(app.navigationBars["Task Details"].waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Set up the planning app")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["tab.completed"].isSelected)
+    }
+
+    func testNewlyEnabledReminderOffersSettingsAndRequiresSave() {
+        app.terminate()
+        app.launchArguments.append("-test-notifications-denied")
+        app.launch()
+        app.buttons["Task details: Plan the week"].tap()
+        let toggle = app.switches["reminder.enabled"]
+        if !toggle.isHittable { app.swipeUp() }
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let settings = app.buttons["Open Settings"]
+        for _ in 0..<3 where !settings.isHittable { app.swipeUp() }
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(app.staticTexts["reminder.saveHint"].exists)
+        XCTAssertFalse(app.buttons["Retry"].exists)
+    }
+
     func testTaskDraftSurvivesAttemptedSwipeDismissal() {
         app.buttons["task.add"].tap()
         let field = app.textFields["task.title"]

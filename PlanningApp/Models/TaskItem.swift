@@ -133,7 +133,9 @@ struct PlanningData: Codable {
     var groups: [TaskGroup]
     var progressConfiguration = ProgressConfiguration()
 
-    private enum CodingKeys: String, CodingKey { case version, tasks, groups, progressConfiguration }
+    var reminderIssues: [UUID: ReminderIssue] = [:]
+
+    private enum CodingKeys: String, CodingKey { case version, tasks, groups, progressConfiguration, reminderIssues }
 
     init(version: Int = 4, tasks: [TaskItem], groups: [TaskGroup], progressConfiguration: ProgressConfiguration = ProgressConfiguration()) {
         self.version = version
@@ -153,5 +155,6 @@ struct PlanningData: Codable {
                                                   debugDescription: "Progress configuration is missing.")
         }
         progressConfiguration = progress ?? ProgressConfiguration()
+        reminderIssues = try values.decodeIfPresent([UUID: ReminderIssue].self, forKey: .reminderIssues) ?? [:]
     }
 }

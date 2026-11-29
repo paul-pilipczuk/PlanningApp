@@ -82,12 +82,15 @@ struct TaskEditorView: View {
                 }
                 Section("Notifications") {
                     ReminderScheduleFields(reminder: $reminder)
-                    if let task, !task.isCompleted, reminder.isEnabled,
+                    if let task, !task.isCompleted, task.reminder.isEnabled,
+                       reminder == task.reminder, title == task.title,
                        let issue = taskStore.reminderIssues[task.id] ?? (permissionDenied ? .denied : nil) {
                         ReminderIssueView(issue: issue, task: task)
-                    } else if task == nil && reminder.isEnabled && permissionDenied {
-                        Text("Notifications are off for Planning. You can save the task and enable reminders in iPhone Settings.")
+                    } else if task?.isCompleted != true && reminder.isEnabled && permissionDenied {
+                        Text("Notifications are off for Planning. Enable them in Settings, then save this task to apply its reminder.")
                             .font(.footnote)
+                            .accessibilityIdentifier("reminder.saveHint")
+                        OpenNotificationSettingsButton()
                     }
                 }
                 if task != nil {
@@ -148,7 +151,13 @@ struct TaskEditorView: View {
             }
         }
         .task(id: scenePhase) {
-            guard scenePhase == .active, !taskStore.isSampleData else { return }
+            guard scenePhase == .active else { return }
+            if taskStore.isSampleData {
+                #if DEBUG
+                permissionDenied = ProcessInfo.processInfo.arguments.contains("-test-notifications-denied")
+                #endif
+                return
+            }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard !Task.isCancelled else { return }
             permissionDenied = settings.authorizationStatus == .denied

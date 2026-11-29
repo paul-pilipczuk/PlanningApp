@@ -68,7 +68,7 @@ Task data, archives, progress labels, and assignments are stored together locall
 
 Reminders use `UNUserNotificationCenter`, Apple’s local-notification API. When notifications are enabled for a task, iOS asks for permission. A daily reminder repeats each day at the selected time; a weekly reminder repeats on the chosen weekday and time. If **Repeat until done** is turned off, only the next matching notification is scheduled.
 
-A failed reminder leaves the task saved. Planning shows the affected task with Retry and, when permission is denied, Open Settings. Tapping a delivered reminder opens its task once any existing editor is closed.
+A failed reminder leaves the task saved. Its Retry action survives relaunch. If a new or changed reminder needs permission, choose Open Settings, then save the task to apply the reminder. Tapping a delivered reminder opens its task once any existing editor is closed.
 
 Because notifications are local, test them on a physical iPhone as well as the Simulator. Delivery timing and notification permission are ultimately controlled by iOS.
 

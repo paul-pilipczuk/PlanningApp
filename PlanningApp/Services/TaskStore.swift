@@ -359,7 +359,7 @@ final class TaskStore: ObservableObject {
             guard progressMarkersByID[progressMarkerID] != nil else { return false }
             candidate[index].progressMarkerID = progressMarkerID
         }
-        guard commit(candidate, groups: groups) else { return false }
+        guard commit(candidate, groups: groups, clearingIssueFor: reminder.isEnabled ? nil : taskID) else { return false }
         if needsReminderUpdate { reconcileReminder(for: taskID) }
         return true
     }
@@ -374,7 +374,7 @@ final class TaskStore: ObservableObject {
     @discardableResult
     func delete(taskID: UUID) -> Bool {
         guard tasks.contains(where: { $0.id == taskID }) else { return false }
-        guard commit(tasks.filter { $0.id != taskID }, groups: groups) else { return false }
+        guard commit(tasks.filter { $0.id != taskID }, groups: groups, clearingIssueFor: taskID) else { return false }
         reconcileReminder(for: taskID)
         feedbackMessage = "Task deleted"
         return true
@@ -408,7 +408,7 @@ final class TaskStore: ObservableObject {
         guard let index = tasks.firstIndex(where: { $0.id == taskID }), !tasks[index].isArchived else { return false }
         var candidate = tasks
         candidate[index].isCompleted.toggle()
-        guard commit(candidate, groups: groups) else { return false }
+        guard commit(candidate, groups: groups, clearingIssueFor: candidate[index].isCompleted ? taskID : nil) else { return false }
         reconcileReminder(for: taskID)
         return true
     }
@@ -531,6 +531,8 @@ final class TaskStore: ObservableObject {
             groups = data.groups
             if progressConfiguration != data.progressConfiguration { progressConfiguration = data.progressConfiguration }
             savedData = data
+            reminderIssues = data.reminderIssues
+            reminderNoticeID = data.reminderIssues.isEmpty ? nil : tasks.first { data.reminderIssues[$0.id] != nil }?.id
             hasLoadFailure = false
             errorMessage = nil
         } catch {
@@ -539,15 +541,17 @@ final class TaskStore: ObservableObject {
         }
     }
 
-    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil) -> Bool {
+    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil, clearingIssueFor id: UUID? = nil) -> Bool {
         guard !hasLoadFailure else { return false }
         let configuration = progress ?? progressConfiguration
-        let snapshot = PlanningData(tasks: candidate, groups: candidateGroups, progressConfiguration: configuration)
+        var snapshot = PlanningData(tasks: candidate, groups: candidateGroups, progressConfiguration: configuration)
+        snapshot.reminderIssues = reminderIssues
+        if let id { snapshot.reminderIssues.removeValue(forKey: id) }
         do {
-            if let storageURL {
-                let bytes = try JSONEncoder().encode(snapshot)
-                try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try write(bytes, storageURL)
+            try persist(snapshot)
+            if let id, reminderIssues[id] != nil {
+                reminderIssues.removeValue(forKey: id)
+                if reminderNoticeID == id { reminderNoticeID = nil }
             }
             if tasks != candidate { tasks = candidate }
             if groups != candidateGroups { groups = candidateGroups }
@@ -565,9 +569,30 @@ final class TaskStore: ObservableObject {
 
     func waitForReminder(for id: UUID) async { await reminderOperations[id]?.value }
 
-    private func clearReminderIssue(_ id: UUID) {
-        if reminderIssues[id] != nil { reminderIssues.removeValue(forKey: id) }
-        if reminderNoticeID == id { reminderNoticeID = nil }
+    private func persist(_ snapshot: PlanningData) throws {
+        guard let storageURL else { return }
+        let bytes = try JSONEncoder().encode(snapshot)
+        try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try write(bytes, storageURL)
+    }
+
+    private func recordReminderIssue(_ issue: ReminderIssue?, for id: UUID) {
+        if reminderIssues[id] != issue { reminderIssues[id] = issue }
+        if issue != nil { reminderNoticeID = id }
+        else if reminderNoticeID == id { reminderNoticeID = nil }
+
+        // A scheduling result can arrive during a drag. Write only committed task order.
+        let failureMessage = "Your task is saved, but its reminder status couldn’t be saved."
+        guard !hasLoadFailure, savedData.reminderIssues[id] != issue || errorMessage == failureMessage else { return }
+        var snapshot = savedData
+        snapshot.reminderIssues = reminderIssues
+        do {
+            try persist(snapshot)
+            savedData = snapshot
+            if errorMessage == failureMessage { errorMessage = nil }
+        } catch {
+            errorMessage = failureMessage
+        }
     }
 
     private func reconcileReminder(for id: UUID) {
@@ -575,7 +600,6 @@ final class TaskStore: ObservableObject {
         previous?.cancel()
         guard let notifications else { return }
         guard let task = tasks.first(where: { $0.id == id }), !task.isCompleted, !task.isArchived, task.reminder.isEnabled else {
-            clearReminderIssue(id)
             notifications.cancel(for: id)
             return
         }
@@ -588,11 +612,10 @@ final class TaskStore: ObservableObject {
             do {
                 try await notifications.schedule(for: current)
                 guard !Task.isCancelled else { return }
-                self?.clearReminderIssue(id)
+                self?.recordReminderIssue(nil, for: id)
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.reminderIssues[id] = (error as? ReminderIssue) ?? .unavailable
-                self?.reminderNoticeID = id
+                self?.recordReminderIssue((error as? ReminderIssue) ?? .unavailable, for: id)
             }
             self?.reminderOperations.removeValue(forKey: id)
         }

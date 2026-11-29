@@ -14,6 +14,13 @@ struct PlanningApp: App {
                 .environmentObject(reminders)
                 .environmentObject(preferences)
                 .preferredColorScheme(preferences.appearance.colorScheme)
+                #if DEBUG
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                    // UI tests exercise a reminder arriving while a sample draft is open.
+                    if taskStore.isSampleData, let raw = ProcessInfo.processInfo.environment["PLANNING_TEST_BACKGROUND_REMINDER_ID"],
+                       let id = UUID(uuidString: raw) { reminders.open(id) }
+                }
+                #endif
         }
     }
 }

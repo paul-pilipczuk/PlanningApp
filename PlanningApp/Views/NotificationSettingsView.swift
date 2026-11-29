@@ -70,7 +70,6 @@ struct ReminderIssueView: View {
     let task: TaskItem
     var dismiss: (() -> Void)?
     @EnvironmentObject private var store: TaskStore
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -79,9 +78,7 @@ struct ReminderIssueView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if issue == .denied {
-                    Button("Open Settings") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    }
+                    OpenNotificationSettingsButton()
                 }
                 Button("Retry") { store.retryReminder(for: task.id) }
                 if let dismiss {
@@ -92,6 +89,16 @@ struct ReminderIssueView: View {
             }
             .buttonStyle(.borderless)
             .frame(minHeight: 44)
+        }
+    }
+}
+
+struct OpenNotificationSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         }
     }
 }
