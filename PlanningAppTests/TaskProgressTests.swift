@@ -474,9 +474,18 @@ final class TaskProgressTests: XCTestCase {
         let store = enabledStore([a, c, b])
         store.moveOnePosition(a, down: true)
         XCTAssertEqual(store.displayedActiveTasks(in: nil, progressMarkerID: doing.id).map(\.id), [b.id, a.id])
+        XCTAssertEqual(store.tasks, [b, c, a])
         store.moveOnePosition(a, down: false)
         XCTAssertEqual(store.displayedActiveTasks(in: nil, progressMarkerID: doing.id).map(\.id), [a.id, b.id])
         XCTAssertEqual(store.progressMarker(for: b).id, doing.id)
+    }
+
+    func testMovingInGeneralPreservesMissingGroupAndStageReferences() {
+        let older = TaskItem(title: "Older task", groupID: UUID(), progressMarkerID: UUID())
+        let next = TaskItem(title: "Next task", progressMarkerID: todo.id)
+        let store = enabledStore([older, next])
+        store.moveOnePosition(older, down: true)
+        XCTAssertEqual(store.tasks, [next, older])
     }
 
     func testCachePurgeDoesNotPublishOrChangeAssignments() {

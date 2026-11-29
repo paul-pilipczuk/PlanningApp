@@ -448,14 +448,17 @@ final class TaskStore: ObservableObject {
     }
 
     func moveOnePosition(_ task: TaskItem, down: Bool) {
-        let group = displayGroupID(for: task)
-        let marker = progressConfiguration.isEnabled ? progressMarker(for: task).id : nil
-        let lane = displayedActiveTasks(in: group, progressMarkerID: marker)
-        guard let index = lane.firstIndex(where: { $0.id == task.id }),
-              lane.indices.contains(index + (down ? 1 : -1)) else { return }
-        let before = down ? index + 2 : index - 1
-        move(taskID: task.id, toGroup: group, progressMarkerID: marker,
-             before: lane.indices.contains(before) ? lane[before].id : nil)
+        guard let source = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        let current = tasks[source]
+        let marker = progressConfiguration.isEnabled ? progressMarker(for: current).id : nil
+        let lane = displayedActiveTasks(in: displayGroupID(for: current), progressMarkerID: marker)
+        guard let index = lane.firstIndex(where: { $0.id == current.id }) else { return }
+        let neighbor = index + (down ? 1 : -1)
+        guard lane.indices.contains(neighbor),
+              let destination = tasks.firstIndex(where: { $0.id == lane[neighbor].id }) else { return }
+        var candidate = tasks
+        candidate.swapAt(source, destination)
+        _ = commit(candidate, groups: groups)
     }
 
     /// An explicit section drop changes progress and order in the same candidate save.
