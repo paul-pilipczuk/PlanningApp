@@ -15,16 +15,22 @@ Use these rules when adding or reviewing Planning interfaces.
 - Title’s keyboard Done action dismisses input without saving. Provide a labelled keyboard-down control above the keyboard for text entry; retain newlines in descriptions. Keep that control available in task, group, and progress-label forms without disabling standard keyboard suggestions.
 - Put New group inside the Group selector. Cancel preserves the previous selection; successful creation selects the group only after it is saved.
 - Weekly reminders expose both weekday and time, using localized weekday names and the calendar’s first-day ordering.
-- Cancelling a sheet preserves the underlying page and its scroll position. Persist before reporting success or navigating away.
+- Clean sheets dismiss immediately. Confirm before discarding changed task and label drafts, including a swipe dismissal. Editing a group or label name pushes one level within the same sheet. Cancelling preserves the underlying page and its scroll position. Persist before reporting success or navigating away.
 
 Review narrow screens, both appearances, and accessibility text sizes. Keep at least 44-point interactive targets; supporting text can wrap naturally between words.
 
 
+- Keep the four tabs’ scroll positions when switching. Scrolling to the top reveals navigation again. Use system regular Liquid Glass for floating controls on iOS 26 and a solid surface for Reduce Transparency or Increase Contrast. Keep task content on semantic backgrounds.
+- Swipe to scroll on any task. Hold before dragging an Active task. Provide Move up and Move down in its action menu and accessibility actions for available positions.
+- At accessibility text sizes, give task text the full row width and put its controls beneath it. Label the multiline Description field directly.
+- Follow system appearance by default and retain saved overrides. Distinguish the task-action ellipsis from the Settings gear.
+- Keep a successfully saved task when reminder scheduling fails. Identify the affected task and provide recovery actions. Opening a reminder preserves any draft already on screen.
+
 ## Optional task progress
 
 - Keep progress off by default. Labels and their order are shared across task groups; the first label starts new tasks.
-- Task cards show a slim bar without a repeated visible label or numeric estimate; section headings identify progress. Keep the full status label in accessibility values. Details show the selected label below a native stepped slider so changing its length cannot move the thumb; a single label needs no slider. Reaching the last label never completes a task.
-- Use labelled sections and an empty drop area. Empty destinations share a standard task card's minimum height (72 points without progress, 84 with it), with shared Dynamic Type scaling and natural text growth. Keep populated headings compact and destination sizes steady while dragging. Lightly indent progress subgroups below task-group headings. A subgroup drop applies its group/label; a task-group-heading drop preserves progress. Keep empty groups and General available. Preview the destination and apply group/progress on release so targets stay still; use globally stable task identity and preserve saved order within a label.
+- Task cards display their named stage. Section headings group tasks by stage. Keep the full status label in accessibility values. Details show the selected label below a native stepped slider so changing its length cannot move the thumb; a single label needs no slider. Reaching the last label never completes a task.
+- Use labelled sections and an empty drop area. Empty destinations share a standard task card's minimum height, with shared Dynamic Type scaling and natural text growth. Keep populated headings compact and destination sizes steady while dragging. Lightly indent progress subgroups below task-group headings. A subgroup drop applies its group/label; a task-group-heading drop preserves progress. Keep empty groups and General available. Preview the destination and apply group/progress on release so targets stay still; use globally stable task identity and preserve saved order within a label.
 - Edit label names/order in a cancellable draft and save reassignment atomically. Explain that removed labels move tasks to the first remaining label. Preserve at least one label and prevent empty/duplicate names.
 - Retain labels and assignments while disabled. Keep completion/archive/restore separate and start copies at the starting label.
 - Success feedback is short, dismissible, and temporary, above stable navigation. It must not change header/list geometry or truncate task titles. Use concise messages without task titles; announce them for VoiceOver and give more reading time. Save errors remain visible and readable until dismissed or resolved.

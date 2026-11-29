@@ -4,6 +4,7 @@ The 0.6 series improves task usability and introduces optional task progress. Th
 
 ## Versions
 
+- [0.6.3 — Adaptive controls and task usability](#v0-6-3)
 - [0.6.2 — Easier drops and lighter dragging](#v0-6-2)
 - [0.6.1 — iOS 17 drag geometry](#v0-6-1)
 - [0.6.0 — Task usability and optional progress](#v0-6-0)
@@ -304,3 +305,25 @@ The initial current-iOS run passed 41/43 cases; two ordinary Completed scrolling
 Artifacts: `/tmp/planning-062-current-ui.xcresult`, `/tmp/planning-062-scroll-isolated.xcresult`, `/tmp/planning-062-scroll-baseline.xcresult`, `/tmp/planning-062-scroll-baseline-repeated.xcresult`, `/tmp/planning-062-narrowed-scroll.xcresult`, `/tmp/planning-062-scroll-trace.xcresult`, `/tmp/planning-062-scroll-geometry.log` and `/tmp/planning-062-scroll-trace-attachments/`. A subsequent serial verification was interrupted to split final navigation, progress and usability classes across isolated simulators; that interrupted bundle is not counted as a passing suite.
 
 Earlier passing unit/build evidence remains at `/tmp/planning-062-release-unit.xcresult` and `/tmp/planning-062-release.log`; the table uses the final uninstrumented source checks. Pushed-head subagent reviews covered rendering/gesture behavior, data/rollback/reminder invariants and test/evidence quality. They found no blocking source issue, requested the now-passing stationary long-press coverage, and corrected stale empty-target wording. The PR records the final reviewed head before its matching-head squash merge.
+
+
+<a id="v0-6-3"></a>
+
+## 0.6.3 — Adaptive controls and task usability
+
+November 28, 2026 · Version 0.6.3, build 17
+
+The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior. This patch applies its recommendations and uses the iPhone’s global Liquid Glass treatment on navigation, Add, keyboard dismissal and the floating status message. Task cards retain their content background. Regular glass is available on iOS 26. Reduce Transparency and Increase Contrast request solid surfaces, and earlier systems use regular material. [Apple’s Liquid Glass settings](https://support.apple.com/guide/iphone/iphd6804774e/ios) · [Apple’s SwiftUI material guidance](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+
+### Behavior
+
+- New installations follow the system appearance. Each of the four tabs retains its list position, and scrolling to the top expands navigation.
+- A quick swipe scrolls Active. A hold followed by movement reorders or transfers a task. Both the ellipsis menu and assistive technologies can move a task one position within its group and stage.
+- Dirty task, copy and label drafts offer Keep Editing and Discard Changes. New group and label-name editors open within their parent sheets. The Description field exposes its own accessibility label.
+- Large-text task titles use the full row width. Task cards display a named stage, and the revealed Active Delete action has a 44-point minimum label height.
+- Denied permission and other scheduling errors keep the saved task and expose recovery actions. Notification taps open the referenced task after any open editor closes.
+- An original checklist icon identifies Planning on the Home Screen and in notifications.
+
+### Phone checks
+
+On a smaller supported iPhone, compare scrolling, long-press dragging and tab restoration with Low Power Mode off and on. Check the floating controls over long lists in both Clear and Tinted on a supported OS, then with Reduce Transparency and Increase Contrast. With VoiceOver, read an empty description and reorder a task using its actions. Deny notification permission, enable it in Settings, retry, and open a delivered reminder from the Lock Screen while a draft is open.

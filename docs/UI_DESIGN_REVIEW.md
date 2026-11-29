@@ -1,6 +1,6 @@
 # Planning interface review, 0.6.2
 
-Reviewed November 28, 2026 against commit `f649fac` (build 16). The recommendations below are candidates for 0.6.3. Shipped behavior is documented in the [interface conventions](UX_CONVENTIONS.md) and [0.6.2 release notes](RELEASE_0.6.md#v0-6-2).
+Reviewed November 28, 2026 against commit `f649fac` (build 16). The recommendations below describe the 0.6.2 baseline. The [0.6.3 patch notes](RELEASE_0.6.md#v0-6-3) track their implementation and validation. Shipped behavior is documented in the [interface conventions](UX_CONVENTIONS.md) and [0.6.2 release notes](RELEASE_0.6.md#v0-6-2).
 
 ## Screen inventory
 
