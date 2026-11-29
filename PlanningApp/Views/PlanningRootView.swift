@@ -6,6 +6,8 @@ struct PlanningRootView: View {
     @EnvironmentObject private var taskStore: TaskStore
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var reminders: ReminderNavigation
+    @State private var openingTaskID: UUID?
     @State private var selectedTab: PlanningTab = .active
     @StateObject private var navigation = FloatingNavigationController()
     @State private var isAddingTask = false
@@ -24,6 +26,11 @@ struct PlanningRootView: View {
                         if selectedTab == .active && taskStore.incompleteTasks.isEmpty && !taskStore.hasLoadFailure {
                             isAddingTask = true
                         }
+                    }
+                    if let id = taskStore.reminderNoticeID, let issue = taskStore.reminderIssues[id],
+                       let task = taskStore.tasks.first(where: { $0.id == id }) {
+                        ReminderIssueView(issue: issue, task: task, dismiss: { taskStore.reminderNoticeID = nil })
+                            .padding(.horizontal, 16)
                     }
                     if !taskStore.hasLoadFailure, let message = taskStore.errorMessage {
                         HStack(alignment: .top) {
@@ -49,10 +56,13 @@ struct PlanningRootView: View {
                         .accessibilityHidden(true)
                 }
                 .zIndex(1)
-                ZStack {
-                    tabContent
-                        .id(selectedTab)
-                        .transition(.opacity)
+                TabView(selection: $selectedTab) {
+                    ForEach(PlanningTab.allCases) { tab in
+                        tabContent(for: tab)
+                            .toolbar(.hidden, for: .tabBar)
+                            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+                            .tag(tab)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -72,6 +82,10 @@ struct PlanningRootView: View {
         .onChange(of: taskStore.incompleteTasks.isEmpty) { _, isEmpty in
             if selectedTab == .active && isEmpty { navigation.reset(); navigation.updateScrollOffset(0) }
         }
+        .onChange(of: taskStore.hasLoadFailure) { _, failed in
+            if !failed { openReminderIfReady() }
+        }
+        .onChange(of: reminders.readyTaskID, initial: true) { _, _ in openReminderIfReady() }
         .onChange(of: preferences.keepNavigationExpanded) { _, _ in navigation.expand() }
         .onReceive(taskStore.$feedbackMessage) { message in
             if let message {
@@ -101,7 +115,7 @@ struct PlanningRootView: View {
                         .foregroundStyle(.primary)
                         .frame(minHeight: 44)
                         .padding(.horizontal, 16).padding(.vertical, 4)
-                        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 14), interactive: true))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(message)
@@ -123,8 +137,7 @@ struct PlanningRootView: View {
     }
 
     @ViewBuilder
-    private var tabContent: some View {
-        let tab = selectedTab
+    private func tabContent(for tab: PlanningTab) -> some View {
         if taskStore.hasLoadFailure && tab != .settings {
             ContentUnavailableView {
                 Label("Couldn’t Load Plans", systemImage: "exclamationmark.triangle")
@@ -136,9 +149,9 @@ struct PlanningRootView: View {
         } else {
             switch tab {
             case .active, .completed:
-                TaskListView(tab: tab, isAddingTask: $isAddingTask, onScrollOffset: { reportScroll($0, from: tab) }, onTaskCreated: { selectTab(.active) })
+                TaskListView(tab: tab, openingTaskID: $openingTaskID, isAddingTask: tab == .active ? $isAddingTask : .constant(false), onScrollOffset: { reportScroll($0, from: tab) }, onTaskCreated: { selectTab(.active) })
             case .archived:
-                ArchiveView(onScrollOffset: { reportScroll($0, from: .archived) }, onTaskCreated: { selectTab(.active) })
+                ArchiveView(openingTaskID: $openingTaskID, onScrollOffset: { reportScroll($0, from: .archived) }, onTaskCreated: { selectTab(.active) })
             case .settings:
                 AppSettingsView(onScrollOffset: { reportScroll($0, from: .settings) })
             }
@@ -155,15 +168,21 @@ struct PlanningRootView: View {
         navigation.updateScrollOffset(offset)
     }
 
+    private func openReminderIfReady() {
+        guard let id = reminders.readyTaskID, !taskStore.hasLoadFailure else { return }
+        reminders.pendingTaskID = nil
+        guard let task = taskStore.tasks.first(where: { $0.id == id }) else {
+            taskStore.feedbackMessage = "This task is no longer available."
+            return
+        }
+        selectTab(task.isArchived ? .archived : (task.isCompleted ? .completed : .active))
+        openingTaskID = id
+    }
+
     private func selectTab(_ tab: PlanningTab) {
         guard tab != selectedTab else { return }
-        navigation.reset()
-        // Every newly selected page starts at the top. Seed that known position so
-        // a coalesced first scroll update still counts as downward movement.
-        navigation.updateScrollOffset(0)
-        withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.22)) {
-            selectedTab = tab
-        }
+        navigation.select(tab)
+        selectedTab = tab
     }
 }
 
@@ -199,7 +218,7 @@ private struct PlanningPageHeader: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .modifier(FloatingControlSurface(opaque: reduceTransparency, isInteractive: true))
+                .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
                 .accessibilityLabel("Add task")
                 .accessibilityIdentifier("task.add")
             }

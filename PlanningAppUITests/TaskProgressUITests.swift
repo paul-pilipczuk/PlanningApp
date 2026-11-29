@@ -81,6 +81,11 @@ final class TaskProgressUITests: XCTestCase {
 
     func testOrphanedProgressTaskCanBeEditedAndSaved() {
         launchOrphanedTask(progressEnabled: true)
+        let details = app.buttons["Task details: Plan the week"]
+        let list = app.scrollViews["taskList.active"]
+        for _ in 0..<4 where !details.isHittable || details.frame.midY > app.otherElements["navigation.bar"].frame.minY {
+            list.swipeUp()
+        }
         app.buttons["Task details: Plan the week"].tap()
         XCTAssertTrue(app.navigationBars["Task Details"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["task.group"].label.contains("General"))
@@ -146,7 +151,7 @@ final class TaskProgressUITests: XCTestCase {
         XCTAssertTrue(target.isHittable)
         XCTAssertGreaterThan(target.frame.minY, general.frame.maxY)
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.15, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            .press(forDuration: 0.55, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
         XCTAssertEqual(bar.value as? String, "To do")
         XCTAssertGreaterThan(source.frame.minY, general.frame.maxY)
         XCTAssertLessThan(source.frame.midY, target.frame.midY)
@@ -206,7 +211,7 @@ final class TaskProgressUITests: XCTestCase {
         geometry.lifetime = .keepAlways
         add(geometry)
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.15, thenDragTo: destination,
+            .press(forDuration: 0.55, thenDragTo: destination,
                    withVelocity: .slow, thenHoldForDuration: 0.5)
         screenshot("Orphan pair after continuing a vertical drag")
         let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "In progress"), object: bar)
@@ -279,7 +284,7 @@ final class TaskProgressUITests: XCTestCase {
         let target = app.staticTexts[sectionID]
         XCTAssertTrue(target.waitForExistence(timeout: 3))
         let start = app.buttons["Task details: Plan the week"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.15, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        start.press(forDuration: 0.55, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         XCTAssertTrue(app.buttons["tab.active"].exists)
         XCTAssertFalse(app.buttons["navigation.expand"].exists)
         app.buttons["Task details: Plan the week"].tap()
@@ -288,7 +293,7 @@ final class TaskProgressUITests: XCTestCase {
         screenshot("Task moved into In progress by dragging")
         let todoID = "progress.section.2AD6EE26-6CE2-599C-A474-B493C1AFD50A.00000000-0000-0000-0000-000000000001"
         let back = app.buttons["Task details: Plan the week"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        back.press(forDuration: 0.15, thenDragTo: app.staticTexts[todoID].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        back.press(forDuration: 0.55, thenDragTo: app.staticTexts[todoID].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         app.buttons["Task details: Plan the week"].tap()
         XCTAssertEqual(app.staticTexts["task.progressLabel"].label, "To do")
     }
@@ -372,7 +377,7 @@ final class TaskProgressUITests: XCTestCase {
         let destination = origin.withOffset(CGVector(dx: source.frame.midX - app.frame.minX,
                                                     dy: target.frame.maxY - 8 - app.frame.minY))
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.15, thenDragTo: destination,
+            .press(forDuration: 0.55, thenDragTo: destination,
                    withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
@@ -381,7 +386,7 @@ final class TaskProgressUITests: XCTestCase {
         showActive()
         let personal = app.staticTexts["task.groupHeader.9AF80E3E-F57D-5B52-9F0C-5BB30350F75F"]
         let first = app.buttons["Task details: Plan the week"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        first.press(forDuration: 0.15, thenDragTo: personal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        first.press(forDuration: 0.55, thenDragTo: personal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         app.buttons["Task details: Plan the week"].tap()
         XCTAssertTrue(app.navigationBars["Task Details"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["task.group"].label.contains("Personal"))
@@ -395,7 +400,7 @@ final class TaskProgressUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         let second = app.buttons["Task details: Review the project notes"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-        second.press(forDuration: 0.15, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        second.press(forDuration: 0.55, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         app.buttons["Task details: Review the project notes"].tap()
         XCTAssertTrue(app.buttons["task.group"].label.contains("Personal"))
         XCTAssertEqual(app.staticTexts["task.progressLabel"].label, "In progress")
@@ -409,6 +414,7 @@ final class TaskProgressUITests: XCTestCase {
         editLabels()
         addLabel("Draft")
         app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertFalse(app.staticTexts["Draft"].exists)
         editLabels()
         addLabel("Draft")
@@ -457,6 +463,7 @@ final class TaskProgressUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Waiting")
         XCTAssertTrue(save.isEnabled)
         app.navigationBars["New label"].buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.navigationBars["Progress labels"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Edit Waiting"].exists)
         XCTAssertFalse(app.buttons["progress.saveLabels"].isEnabled)

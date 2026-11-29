@@ -127,6 +127,7 @@ final class TaskUsabilityUITests: XCTestCase {
         XCTAssertTrue((description.value as? String)?.contains("\n") == true)
         XCTAssertTrue(app.navigationBars["New Task"].exists)
         app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.buttons["task.emptyActive"].waitForExistence(timeout: 3))
     }
 
@@ -149,6 +150,7 @@ final class TaskUsabilityUITests: XCTestCase {
         XCTAssertEqual(description.value as? String, "First line\nSecond line")
         XCTAssertTrue(app.navigationBars["New Task"].exists)
         app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.buttons["task.emptyActive"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Complete Unsubmitted task draft"].exists)
     }
@@ -167,9 +169,11 @@ final class TaskUsabilityUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Unsubmitted group")
         XCTAssertTrue(app.buttons["group.create"].isEnabled)
         app.navigationBars["New group"].buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
         XCTAssertFalse((picker.label + " " + String(describing: picker.value)).contains("Unsubmitted group"))
         app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.buttons["task.emptyActive"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Complete Draft with group"].exists)
     }
@@ -200,6 +204,7 @@ final class TaskUsabilityUITests: XCTestCase {
         app.textFields["group.name"].typeText("Weekend plans")
         XCTAssertFalse(app.buttons["group.create"].isEnabled)
         app.navigationBars["New group"].buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
         XCTAssertTrue((picker.label + " " + String(describing: picker.value)).contains("Weekend plans"))
         app.buttons["task.save"].tap()
         XCTAssertTrue(app.buttons["Complete Grouped task"].waitForExistence(timeout: 3))

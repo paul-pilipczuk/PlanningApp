@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ArchiveView: View {
+    @Binding var openingTaskID: UUID?
     let onScrollOffset: (CGFloat) -> Void
     let onTaskCreated: () -> Void
     @EnvironmentObject private var taskStore: TaskStore
@@ -60,6 +61,11 @@ struct ArchiveView: View {
             .modifier(TaskScrollObserver(onOffsetChange: onScrollOffset))
             .accessibilityIdentifier("archived.scroll")
         }
+        .onChange(of: openingTaskID, initial: true) { _, id in
+            guard let id, let task = archivedTasks.first(where: { $0.id == id }) else { return }
+            openingTaskID = nil
+            selectedTask = task
+        }
         .sheet(item: $selectedTask, onDismiss: {
             if let pendingCopy {
                 copyDraft = pendingCopy
@@ -67,6 +73,7 @@ struct ArchiveView: View {
             }
         }) { task in
             ArchivedTaskDetails(taskID: task.id) { source in pendingCopy = source.newTaskDraft(in: taskStore.groups) }
+                .modifier(ReminderPresentation())
         }
         .sheet(item: $copyDraft, onDismiss: {
             if didCreateTask {

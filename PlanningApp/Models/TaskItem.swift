@@ -109,14 +109,14 @@ struct TaskSection: Identifiable {
 enum ActiveTaskRow: Identifiable {
     case group(TaskGroup?, isEmpty: Bool)
     case progress(groupID: UUID?, marker: ProgressMarker, isEmpty: Bool)
-    case task(TaskItem)
+    case task(TaskItem, canMoveUp: Bool, canMoveDown: Bool)
 
     enum ID: Hashable { case group(UUID?), progress(UUID?, UUID), task(UUID) }
     var id: ID {
         switch self {
         case .group(let group, _): .group(group?.id)
         case .progress(let groupID, let marker, _): .progress(groupID, marker.id)
-        case .task(let task): .task(task.id)
+        case .task(let task, _, _): .task(task.id)
         }
     }
 }

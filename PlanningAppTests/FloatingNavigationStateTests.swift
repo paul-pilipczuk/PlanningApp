@@ -58,10 +58,12 @@ final class FloatingNavigationStateTests: XCTestCase {
         XCTAssertTrue(state.isCollapsed)
     }
 
-    func testUpwardScrollKeepsCollapsedNavigationCollapsed() {
+    func testReturningToTopRevealsNavigation() {
         var state = FloatingNavigationState()
-        [0, 80, 10, 0].forEach { state.updateScrollOffset($0) }
+        [0, 80, 10].forEach { state.updateScrollOffset($0) }
         XCTAssertTrue(state.isCollapsed)
+        state.updateScrollOffset(0)
+        XCTAssertFalse(state.isCollapsed)
     }
 
     func testExplicitExpansionRequiresFreshDownwardProgress() {

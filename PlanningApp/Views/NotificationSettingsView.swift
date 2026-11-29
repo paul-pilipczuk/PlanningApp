@@ -64,3 +64,34 @@ struct ReminderScheduleFields: View {
         }
     }
 }
+
+struct ReminderIssueView: View {
+    let issue: ReminderIssue
+    let task: TaskItem
+    var dismiss: (() -> Void)?
+    @EnvironmentObject private var store: TaskStore
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("“\(task.title)” is saved. \(issue.message)")
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if issue == .denied {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                }
+                Button("Retry") { store.retryReminder(for: task.id) }
+                if let dismiss {
+                    Spacer()
+                    Button(action: dismiss) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Dismiss reminder message")
+                }
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: 44)
+        }
+    }
+}

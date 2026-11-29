@@ -62,7 +62,7 @@ final class TaskProgressTests: XCTestCase {
         XCTAssertEqual(store.activeSections[0].tasks.map(\.id), [second.id, fourth.id, first.id, third.id])
         XCTAssertEqual(store.activeSections[1].tasks.map(\.id), [generalTodo.id, generalDoing.id])
         XCTAssertEqual(store.activeRows.compactMap { row -> UUID? in
-            if case .task(let task) = row { return task.id }; return nil
+            if case .task(let task, _, _) = row { return task.id }; return nil
         }, [second.id, fourth.id, first.id, third.id, generalTodo.id, generalDoing.id])
         XCTAssertEqual(store.tasks.map(\.id), [first.id, second.id, third.id, fourth.id, generalDoing.id, generalTodo.id])
     }
@@ -389,7 +389,7 @@ final class TaskProgressTests: XCTestCase {
         try JSONEncoder().encode(snapshot).write(to: url)
         let store = TaskStore(storageURL: url, notifications: nil)
         let beforeIDs = Set(store.activeRows.compactMap { row -> UUID? in
-            if case .task(let task) = row { return task.id }; return nil
+            if case .task(let task, _, _) = row { return task.id }; return nil
         })
         XCTAssertTrue(store.move(taskID: source.id, toGroup: personal.id, progressMarkerID: doing.id, before: target.id))
         let moved = try XCTUnwrap(store.tasks.first(where: { $0.id == source.id }))
@@ -400,7 +400,7 @@ final class TaskProgressTests: XCTestCase {
         XCTAssertEqual(moved.reminder, source.reminder)
         XCTAssertFalse(moved.isCompleted)
         XCTAssertEqual(Set(store.activeRows.compactMap { row -> UUID? in
-            if case .task(let task) = row { return task.id }; return nil
+            if case .task(let task, _, _) = row { return task.id }; return nil
         }), beforeIDs)
         XCTAssertEqual(Set(store.activeRows.map(\.id)).count, store.activeRows.count)
         XCTAssertEqual(TaskStore(storageURL: url, notifications: nil).tasks, store.tasks)
@@ -467,18 +467,16 @@ final class TaskProgressTests: XCTestCase {
         }
     }
 
-    func testProgressBarReservesFilledStateForCompletionAndRefreshesOnLabelOrder() {
-        let task = TaskItem(title: "Working", progressMarkerID: doing.id)
-        let store = enabledStore([task])
-        XCTAssertEqual(store.progressFraction(for: task), 0.5)
-        let reversed = ProgressConfiguration(isEnabled: true, markers: [doing, todo])
-        XCTAssertTrue(store.updateProgressConfiguration(reversed))
-        XCTAssertEqual(store.progressFraction(for: task), 0)
-        var completed = task
-        completed.isCompleted = true
-        XCTAssertEqual(store.progressFraction(for: completed), 1)
-        store.releasePresentationCaches()
-        XCTAssertEqual(store.progressFraction(for: task), 0)
+    func testMoveCommandsStayWithinTheDisplayedProgressLane() {
+        let a = TaskItem(title: "A", progressMarkerID: doing.id)
+        let b = TaskItem(title: "B", progressMarkerID: doing.id)
+        let c = TaskItem(title: "C", progressMarkerID: todo.id)
+        let store = enabledStore([a, c, b])
+        store.moveOnePosition(a, down: true)
+        XCTAssertEqual(store.displayedActiveTasks(in: nil, progressMarkerID: doing.id).map(\.id), [b.id, a.id])
+        store.moveOnePosition(a, down: false)
+        XCTAssertEqual(store.displayedActiveTasks(in: nil, progressMarkerID: doing.id).map(\.id), [a.id, b.id])
+        XCTAssertEqual(store.progressMarker(for: b).id, doing.id)
     }
 
     func testCachePurgeDoesNotPublishOrChangeAssignments() {

@@ -42,7 +42,7 @@ struct AppSettingsView: View {
                         ))
                         .disabled(taskStore.hasLoadFailure)
                         .accessibilityIdentifier("settings.taskProgress")
-                        .accessibilityHint("Shows progress bars and orders tasks by label within each group.")
+                        .accessibilityHint("Shows each task’s stage and orders tasks by label within each group.")
                         .padding(16)
                         if taskStore.progressConfiguration.isEnabled {
                             ForEach(taskStore.progressConfiguration.markers) { marker in

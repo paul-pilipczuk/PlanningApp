@@ -8,7 +8,7 @@ final class AppPreferencesTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults)
-        XCTAssertEqual(prefs.appearance, .dark)
+        XCTAssertEqual(prefs.appearance, .system)
         XCTAssertFalse(prefs.keepNavigationExpanded)
         XCTAssertTrue(prefs.hapticFeedback)
         prefs.appearance = .light

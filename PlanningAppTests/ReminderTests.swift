@@ -38,3 +38,43 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(reopened.incompleteTasks.first?.reminder, settings)
     }
 }
+
+extension ReminderTests {
+    func testSchedulingFailureKeepsSavedTaskAndClearsAfterRetry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let scheduler = FailingScheduler()
+        let store = TaskStore(storageURL: folder.appendingPathComponent("tasks.json"), notifications: scheduler)
+        XCTAssertTrue(store.add(title: "Collect parcel", description: "", groupID: nil, reminder: ReminderSettings(isEnabled: true)))
+        let task = try XCTUnwrap(store.tasks.first)
+        await store.waitForReminder(for: task.id)
+        XCTAssertEqual(store.reminderIssues[task.id], .denied)
+        XCTAssertTrue(task.reminder.isEnabled)
+        scheduler.failure = .unavailable
+        store.retryReminder(for: task.id)
+        await store.waitForReminder(for: task.id)
+        XCTAssertEqual(store.reminderIssues[task.id], .unavailable)
+        scheduler.failure = nil
+        store.retryReminder(for: task.id)
+        await store.waitForReminder(for: task.id)
+        XCTAssertNil(store.reminderIssues[task.id])
+        XCTAssertNil(store.reminderNoticeID)
+    }
+
+    func testNotificationWaitsForOpenDraft() {
+        let router = ReminderNavigation()
+        let taskID = UUID(), sheet = UUID()
+        router.presentations.insert(sheet)
+        router.open(taskID)
+        XCTAssertNil(router.readyTaskID)
+        router.presentations.remove(sheet)
+        XCTAssertEqual(router.readyTaskID, taskID)
+    }
+}
+
+@MainActor
+private final class FailingScheduler: TaskNotificationScheduling {
+    var failure: ReminderIssue? = .denied
+    func schedule(for task: TaskItem) async throws { if let failure { throw failure } }
+    func cancel(for taskID: UUID) {}
+}
