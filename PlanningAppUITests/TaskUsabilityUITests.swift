@@ -409,6 +409,36 @@ extension TaskUsabilityUITests {
         XCTAssertTrue(app.staticTexts["In progress"].exists)
     }
 
+    func testDeletingPlanReturnsToActiveAndKeepsItsTask() {
+        launchEmptyActive()
+        createPublicationPlan()
+        let plan = app.buttons["plan.row.Publication"]
+        plan.tap()
+        let add = app.buttons["plan.task.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 4))
+        add.tap()
+        let title = app.textFields["task.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        title.tap()
+        title.typeText("Draft to keep")
+        app.buttons["task.save"].tap()
+        XCTAssertTrue(app.buttons["Complete Draft to keep"].waitForExistence(timeout: 3))
+        app.buttons["plan.edit"].tap()
+        let delete = app.buttons["plan.delete"]
+        XCTAssertTrue(app.navigationBars["Edit Plan"].waitForExistence(timeout: 3))
+        for _ in 0..<3 where !delete.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        delete.tap()
+        let alert = app.alerts["Delete plan?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Cancel"].tap()
+        assertDisappears(alert)
+        delete.tap()
+        alert.buttons["Delete"].tap()
+        assertDisappears(app.navigationBars["Publication"])
+        XCTAssertFalse(plan.exists)
+        XCTAssertTrue(app.buttons["Complete Draft to keep"].waitForExistence(timeout: 4))
+    }
+
     private func createPublicationPlan(workflowEnabled: Bool = true) {
         app.buttons["task.add"].tap()
         XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))

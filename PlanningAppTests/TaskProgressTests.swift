@@ -836,4 +836,60 @@ extension TaskProgressTests {
         XCTAssertEqual(store.plan(for: plan.id), plan)
         XCTAssertEqual(store.planTasks(for: plan.id).first?.progressMarkerID, plan.workflow.markers[0].id)
     }
+
+    func testDeletingPlanPreservesEveryTaskAndRollsBackOnWriteFailure() async throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let matchingStage = ProgressMarker(label: "IN PROGRESS")
+        let customStage = ProgressMarker(label: "Review")
+        let plan = TaskPlan(title: "Publication", workflow: ProgressConfiguration(isEnabled: true, markers: [matchingStage, customStage]))
+        let other = TaskPlan(title: "Other plan")
+        let dueDate = TaskDueDate(Date(timeIntervalSince1970: 1_800_000_000))
+        let active = TaskItem(title: "Draft", description: "Notes", reminder: ReminderSettings(isEnabled: true),
+                              progressMarkerID: matchingStage.id, planID: plan.id, dueDate: dueDate)
+        let completed = TaskItem(title: "Edited", isCompleted: true, progressMarkerID: customStage.id, planID: plan.id)
+        let archived = TaskItem(title: "Published", isCompleted: true, archivedAt: Date(timeIntervalSince1970: 1),
+                                progressMarkerID: matchingStage.id, planID: plan.id)
+        let unrelated = TaskItem(title: "Other task", planID: other.id)
+        var data = PlanningData(tasks: [active, completed, archived, unrelated], groups: [],
+                                progressConfiguration: ProgressConfiguration(isEnabled: true))
+        data.version = 5
+        data.plans = [plan, other]
+        let bytes = try JSONEncoder().encode(data)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+
+        let scheduler = ProgressReminderSpy()
+        var refuseWrite = true
+        let store = TaskStore(storageURL: url, notifications: scheduler, write: { data, url in
+            if refuseWrite { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: url, options: .atomic)
+        })
+        store.retryReminder(for: active.id)
+        await store.waitForReminder(for: active.id)
+        XCTAssertEqual(store.planTasks(for: plan.id), [active, completed, archived])
+        XCTAssertFalse(store.deletePlan(id: plan.id))
+        XCTAssertEqual(store.tasks, data.tasks)
+        XCTAssertEqual(store.plans, [plan, other])
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+
+        refuseWrite = false
+        XCTAssertTrue(store.deletePlan(id: plan.id))
+        XCTAssertTrue(store.planTasks(for: plan.id).isEmpty)
+        await store.waitForReminder(for: active.id)
+        XCTAssertEqual(scheduler.scheduled, [active.id])
+        XCTAssertTrue(scheduler.cancelled.isEmpty)
+        let reopened = TaskStore(storageURL: url, notifications: nil)
+        XCTAssertEqual(reopened.plans, [other])
+        XCTAssertEqual(reopened.planTasks(for: other.id), [unrelated])
+        for (original, markerID) in [(active, doing.id), (completed, todo.id), (archived, doing.id)] {
+            var expected = original
+            expected.planID = nil
+            expected.progressMarkerID = markerID
+            XCTAssertEqual(reopened.tasks.first { $0.id == original.id }, expected)
+        }
+        XCTAssertEqual(reopened.standaloneTasks.map(\.id), [active.id])
+        XCTAssertEqual(reopened.completedTasks.map(\.id), [completed.id])
+        XCTAssertEqual(reopened.archivedTasks.map(\.id), [archived.id])
+    }
 }

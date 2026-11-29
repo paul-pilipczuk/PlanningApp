@@ -510,6 +510,33 @@ final class TaskStore: ObservableObject {
         return commit(updatedTasks, groups: groups, plans: updatedPlans)
     }
 
+    @discardableResult
+    func deletePlan(id: UUID) -> Bool {
+        guard let index = plans.firstIndex(where: { $0.id == id }) else { return false }
+        let workflow = plans[index].workflow
+        var remaining = plans
+        remaining.remove(at: index)
+
+        let standaloneStages = Dictionary(uniqueKeysWithValues: progressConfiguration.markers.map {
+            (ProgressConfiguration.nameKey($0.label), $0.id)
+        })
+        let first = progressConfiguration.markers[0].id
+        let stages = Dictionary(uniqueKeysWithValues: workflow.markers.map {
+            ($0.id, standaloneStages[ProgressConfiguration.nameKey($0.label)] ?? first)
+        })
+        let updatedTasks = savedData.tasks.map { task in
+            guard task.planID == id else { return task }
+            var task = task
+            task.planID = nil
+            let previousStage = task.progressMarkerID ?? workflow.markers[0].id
+            task.progressMarkerID = stages[previousStage] ?? first
+            return task
+        }
+        guard commit(updatedTasks, groups: groups, plans: remaining) else { return false }
+        feedbackMessage = "Plan deleted"
+        return true
+    }
+
     func planTransfer(for taskID: UUID, to planID: UUID) -> PlanTaskTransfer? {
         guard let plan = plan(for: planID),
               let task = savedData.tasks.first(where: { $0.id == taskID }),

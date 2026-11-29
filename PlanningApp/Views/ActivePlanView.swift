@@ -4,7 +4,7 @@ struct ActivePlanDetail: View {
     @EnvironmentObject private var taskStore: TaskStore
     @Environment(\.dismiss) private var dismiss
     @State private var isAddingTask = false
-    @State private var isEditingPlan = false
+    @State private var editingPlan: TaskPlan?
     let planID: UUID
 
     var body: some View {
@@ -17,7 +17,7 @@ struct ActivePlanDetail: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                         ToolbarItemGroup(placement: .primaryAction) {
-                            Button("Edit plan", systemImage: "pencil") { isEditingPlan = true }
+                            Button("Edit plan", systemImage: "pencil") { editingPlan = plan }
                                 .labelStyle(.iconOnly)
                                 .accessibilityIdentifier("plan.edit")
 
@@ -26,10 +26,12 @@ struct ActivePlanDetail: View {
                                 .accessibilityIdentifier("plan.task.add")
                         }
                     }
-                    .sheet(isPresented: $isEditingPlan) {
-                        EditPlanView(plan: plan)
-                    }
             }
+        }
+        .sheet(item: $editingPlan, onDismiss: {
+            if taskStore.plan(for: planID) == nil { dismiss() }
+        }) { plan in
+            EditPlanView(plan: plan)
         }
         .modifier(ReminderPresentation())
     }
@@ -80,6 +82,7 @@ private struct EditPlanView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TaskPlan
     @State private var confirmingDiscard = false
+    @State private var confirmingDeletion = false
     @FocusState private var focus: PlanEditorField?
     let plan: TaskPlan
 
@@ -94,6 +97,21 @@ private struct EditPlanView: View {
                 PlanEditorFields(draft: $draft, focus: $focus)
                 if let error = taskStore.errorMessage {
                     Section { Text(error).foregroundStyle(.red) }
+                }
+                Section {
+                    Button("Delete plan", role: .destructive) {
+                        focus = nil
+                        confirmingDeletion = true
+                    }
+                    .accessibilityIdentifier("plan.delete")
+                    .alert("Delete plan?", isPresented: $confirmingDeletion) {
+                        Button("Delete", role: .destructive) {
+                            if taskStore.deletePlan(id: plan.id) { dismiss() }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("“\(plan.title)” will be permanently deleted. Its tasks will become standalone and stay in their current tabs.")
+                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
