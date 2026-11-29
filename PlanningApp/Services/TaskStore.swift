@@ -17,6 +17,13 @@ final class TaskStore: ObservableObject {
             taskRevision &+= 1
         }
     }
+    @Published private(set) var plans: [TaskPlan] = [] {
+        didSet {
+            cachedPlansByID = nil
+            cachedPlanTasks = nil
+            cachedPlanSections.removeAll()
+        }
+    }
     @Published private(set) var groups: [TaskGroup] {
         didSet {
             cachedSections = nil
@@ -49,6 +56,15 @@ final class TaskStore: ObservableObject {
     private var savedData: PlanningData
     private var reminderOperations: [UUID: Task<Void, Never>] = [:]
     // Lazy, replaceable projections of current data, never a history of snapshots.
+    private struct PlanTasks {
+        var tasks: [TaskItem] = []
+        var completed: [TaskItem] = []
+        var completedCount = 0
+    }
+    private var cachedPlansByID: [UUID: TaskPlan]?
+    private var cachedPlanTasks: [UUID: PlanTasks]?
+    private var cachedPlanSections: [UUID: [TaskProgressSection]] = [:]
+    private var cachedStandalone: [TaskItem]?
     private var cachedIncomplete: [TaskItem]?
     private var cachedCompleted: [TaskItem]?
     private var cachedArchived: [TaskItem]?
@@ -121,6 +137,7 @@ final class TaskStore: ObservableObject {
         tasks = sampleData.tasks
         groups = sampleData.groups
         progressConfiguration = sampleData.progressConfiguration
+        plans = sampleData.plans ?? []
         savedData = sampleData
     }
 
@@ -129,6 +146,68 @@ final class TaskStore: ObservableObject {
         let result = tasks.filter { !$0.isCompleted && !$0.isArchived }
         cachedIncomplete = result
         return result
+    }
+
+    var standaloneTasks: [TaskItem] {
+        if plans.isEmpty { return incompleteTasks }
+        if let cachedStandalone { return cachedStandalone }
+        let result = incompleteTasks.filter { $0.planID == nil }
+        cachedStandalone = result
+        return result
+    }
+
+    func plan(for id: UUID?) -> TaskPlan? {
+        guard let id else { return nil }
+        if cachedPlansByID == nil {
+            cachedPlansByID = Dictionary(uniqueKeysWithValues: plans.map { ($0.id, $0) })
+        }
+        return cachedPlansByID?[id]
+    }
+
+    func progressConfiguration(for task: TaskItem) -> ProgressConfiguration {
+        plan(for: task.planID)?.workflow ?? progressConfiguration
+    }
+
+    func planTasks(for id: UUID) -> [TaskItem] { planBucket(for: id)?.tasks ?? [] }
+
+    func completedPlanTasks(for id: UUID) -> [TaskItem] { planBucket(for: id)?.completed ?? [] }
+
+    func planProgress(for id: UUID) -> (completed: Int, total: Int) {
+        let bucket = planBucket(for: id)
+        return (bucket?.completedCount ?? 0, bucket?.tasks.count ?? 0)
+    }
+
+    private func planBucket(for id: UUID) -> PlanTasks? {
+        if cachedPlanTasks == nil {
+            var buckets: [UUID: PlanTasks] = [:]
+            if !plans.isEmpty {
+                for task in tasks {
+                    guard let planID = task.planID else { continue }
+                    buckets[planID, default: PlanTasks()].tasks.append(task)
+                    if task.isCompleted {
+                        buckets[planID, default: PlanTasks()].completedCount += 1
+                        if !task.isArchived { buckets[planID, default: PlanTasks()].completed.append(task) }
+                    }
+                }
+            }
+            cachedPlanTasks = buckets
+        }
+        return cachedPlanTasks?[id]
+    }
+
+    func activePlanSections(for plan: TaskPlan) -> [TaskProgressSection] {
+        if let cached = cachedPlanSections[plan.id] { return cached }
+        let lookup = Dictionary(uniqueKeysWithValues: plan.workflow.markers.map { ($0.id, $0) })
+        let active = planTasks(for: plan.id).filter { !$0.isCompleted }
+        let sections = progressSections(for: active, markers: plan.workflow.markers, lookup: lookup).map { section in
+            var section = section
+            section.rows = section.tasks.enumerated().map { index, task in
+                PlanTaskRow(task: task, canMoveUp: index > 0, canMoveDown: index + 1 < section.tasks.count)
+            }
+            return section
+        }
+        if !active.isEmpty { cachedPlanSections[plan.id] = sections }
+        return sections
     }
 
     var completedTasks: [TaskItem] {
@@ -155,7 +234,7 @@ final class TaskStore: ObservableObject {
         grouped.reserveCapacity(groups.count)
         let knownGroups = Set(groups.map(\.id))
         var general: [TaskItem] = []
-        for task in incompleteTasks {
+        for task in standaloneTasks {
             if let groupID = task.groupID, knownGroups.contains(groupID) {
                 grouped[groupID, default: []].append(task)
             } else { general.append(task) }
@@ -169,7 +248,7 @@ final class TaskStore: ObservableObject {
     var activeRows: [ActiveTaskRow] {
         if let cachedActiveRows { return cachedActiveRows }
         var rows: [ActiveTaskRow] = []
-        rows.reserveCapacity(incompleteTasks.count + groups.count + 1)
+        rows.reserveCapacity(standaloneTasks.count + groups.count + 1)
         func appendLane(_ tasks: [TaskItem]) {
             for (index, task) in tasks.enumerated() {
                 rows.append(.task(task, canMoveUp: index > 0, canMoveDown: index + 1 < tasks.count))
@@ -197,7 +276,7 @@ final class TaskStore: ObservableObject {
         let markerID = progressConfiguration.isEnabled ? progressMarkerID : nil
         let lane = ActiveLane(groupID: groupID, markerID: markerID)
         if let cached = cachedActiveGroups[lane] { return cached }
-        let filtered = incompleteTasks.filter {
+        let filtered = standaloneTasks.filter {
             $0.groupID == groupID && (markerID == nil || progressMarker(for: $0).id == markerID)
         }
         let result = markerID == nil ? orderedByProgress(filtered) : filtered
@@ -216,7 +295,7 @@ final class TaskStore: ObservableObject {
         let markerID = progressConfiguration.isEnabled ? progressMarkerID : nil
         let lane = ActiveLane(groupID: nil, markerID: markerID, usesDisplayedGroup: true)
         if let cached = cachedActiveGroups[lane] { return cached }
-        let filtered = incompleteTasks.filter {
+        let filtered = standaloneTasks.filter {
             displayGroupID(for: $0) == nil && (markerID == nil || progressMarker(for: $0).id == markerID)
         }
         let result = markerID == nil ? orderedByProgress(filtered) : filtered
@@ -230,6 +309,9 @@ final class TaskStore: ObservableObject {
     }
 
     func progressMarker(for task: TaskItem) -> ProgressMarker {
+        if let plan = plan(for: task.planID) {
+            return plan.workflow.markers.first { $0.id == task.progressMarkerID } ?? plan.workflow.markers[0]
+        }
         if let id = task.progressMarkerID, let marker = progressMarkersByID[id] { return marker }
         return progressConfiguration.markers[0]
     }
@@ -249,14 +331,17 @@ final class TaskStore: ObservableObject {
 
     /// Stable buckets preserve manual ordering without sorting tasks on each render.
     private func progressSections(for tasks: [TaskItem]) -> [TaskProgressSection] {
-        let lookup = progressMarkersByID
-        let firstID = progressConfiguration.markers[0].id
+        progressSections(for: tasks, markers: progressConfiguration.markers, lookup: progressMarkersByID)
+    }
+
+    private func progressSections(for tasks: [TaskItem], markers: [ProgressMarker], lookup: [UUID: ProgressMarker]) -> [TaskProgressSection] {
+        let firstID = markers[0].id
         var buckets: [UUID: [TaskItem]] = [:]
         for task in tasks {
             let id = task.progressMarkerID.flatMap { lookup[$0]?.id } ?? firstID
             buckets[id, default: []].append(task)
         }
-        return progressConfiguration.markers.map { TaskProgressSection(marker: $0, tasks: buckets[$0.id] ?? []) }
+        return markers.map { TaskProgressSection(marker: $0, tasks: buckets[$0.id] ?? []) }
     }
 
     private func orderedByProgress(_ tasks: [TaskItem]) -> [TaskItem] {
@@ -281,6 +366,7 @@ final class TaskStore: ObservableObject {
         let retainedIDs = Set(configuration.markers.map(\.id))
         let firstID = configuration.markers[0].id
         let candidate = tasks.map { task in
+            guard task.planID == nil else { return task }
             var updated = task
             let previousID = progressMarker(for: task).id
             updated.progressMarkerID = retainedIDs.contains(previousID) ? previousID : firstID
@@ -291,9 +377,10 @@ final class TaskStore: ObservableObject {
 
     @discardableResult
     func setProgress(taskID: UUID, markerID: UUID) -> Bool {
-        guard progressConfiguration.isEnabled, progressMarkersByID[markerID] != nil,
-              let index = tasks.firstIndex(where: { $0.id == taskID }),
+        guard let index = tasks.firstIndex(where: { $0.id == taskID }),
               !tasks[index].isCompleted, !tasks[index].isArchived else { return false }
+        let configuration = progressConfiguration(for: tasks[index])
+        guard configuration.isEnabled, configuration.markers.contains(where: { $0.id == markerID }) else { return false }
         if tasks[index].progressMarkerID == markerID { return !hasLoadFailure }
         var candidate = tasks
         candidate[index].progressMarkerID = markerID
@@ -315,12 +402,16 @@ final class TaskStore: ObservableObject {
     /// Memory pressure may discard all projections without changing saved state
     /// or asking SwiftUI to redraw; the next read rebuilds only what it needs.
     func releasePresentationCaches() {
+        cachedPlansByID = nil
         invalidateTaskCollections()
         cachedGroupNames = nil
         cachedProgressMarkers = nil
     }
 
     private func invalidateTaskCollections() {
+        cachedStandalone = nil
+        cachedPlanTasks = nil
+        cachedPlanSections.removeAll()
         cachedIncomplete = nil
         cachedCompleted = nil
         cachedArchived = nil
@@ -330,14 +421,17 @@ final class TaskStore: ObservableObject {
     }
 
     @discardableResult
-    func add(title: String, description: String, groupID: UUID?, reminder: ReminderSettings, progressMarkerID: UUID? = nil) -> Bool {
+    func add(title: String, description: String, groupID: UUID?, reminder: ReminderSettings, progressMarkerID: UUID? = nil, planID: UUID? = nil) -> Bool {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return false }
-        if let progressMarkerID, progressMarkersByID[progressMarkerID] == nil { return false }
+        let plan = plan(for: planID)
+        guard planID == nil || plan != nil else { return false }
+        let markers = (plan?.workflow ?? progressConfiguration).markers
+        if let progressMarkerID, !markers.contains(where: { $0.id == progressMarkerID }) { return false }
         let task = TaskItem(title: title, description: description.trimmingCharacters(in: .whitespacesAndNewlines), groupID: groupID, reminder: reminder,
-                            progressMarkerID: progressMarkerID ?? progressConfiguration.markers[0].id)
+                            progressMarkerID: progressMarkerID ?? markers[0].id, planID: planID)
         var candidate = tasks
-        if let last = incompleteTasks.last(where: { $0.groupID == groupID }), let index = candidate.firstIndex(where: { $0.id == last.id }) {
+        if let last = incompleteTasks.last(where: { $0.planID == planID && $0.groupID == groupID }), let index = candidate.firstIndex(where: { $0.id == last.id }) {
             candidate.insert(task, at: index + 1)
         } else { candidate.insert(task, at: 0) }
         guard commit(candidate, groups: groups) else { return false }
@@ -356,12 +450,35 @@ final class TaskStore: ObservableObject {
         candidate[index].groupID = groupID
         candidate[index].reminder = reminder
         if let progressMarkerID {
-            guard progressMarkersByID[progressMarkerID] != nil else { return false }
+            guard progressConfiguration(for: tasks[index]).markers.contains(where: { $0.id == progressMarkerID }) else { return false }
             candidate[index].progressMarkerID = progressMarkerID
         }
         guard commit(candidate, groups: groups, clearingIssueFor: reminder.isEnabled ? nil : taskID) else { return false }
         if needsReminderUpdate { reconcileReminder(for: taskID) }
         return true
+    }
+
+    func createPlan(title: String) -> TaskPlan? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        let plan = TaskPlan(title: title)
+        return commit(savedData.tasks, groups: groups, plans: plans + [plan]) ? plan : nil
+    }
+
+    func updatePlanWorkflow(planID: UUID, workflow: ProgressConfiguration) -> Bool {
+        guard workflow.isValid, let index = plans.firstIndex(where: { $0.id == planID }) else { return false }
+        var updatedPlans = plans
+        let previous = plans[index].workflow
+        updatedPlans[index].workflow = workflow
+        let validIDs = Set(workflow.markers.map(\.id))
+        let updatedTasks = savedData.tasks.map { task in
+            guard task.planID == planID else { return task }
+            var task = task
+            let marker = task.progressMarkerID ?? previous.markers[0].id
+            task.progressMarkerID = validIDs.contains(marker) ? marker : workflow.markers[0].id
+            return task
+        }
+        return commit(updatedTasks, groups: groups, plans: updatedPlans)
     }
 
     func createGroup(named name: String) -> TaskGroup? {
@@ -420,6 +537,7 @@ final class TaskStore: ObservableObject {
               let destination = tasks.firstIndex(where: { $0.id == destinationID }),
               !tasks[source].isCompleted, !tasks[source].isArchived,
               !tasks[destination].isCompleted, !tasks[destination].isArchived,
+              tasks[source].planID == nil, tasks[destination].planID == nil,
               tasks[source].groupID == tasks[destination].groupID else { return false }
         var candidate = tasks
         var task = candidate.remove(at: source)
@@ -434,7 +552,7 @@ final class TaskStore: ObservableObject {
     @discardableResult
     func moveToEnd(taskID: UUID, persist: Bool = true) -> Bool {
         guard !hasLoadFailure, let source = tasks.firstIndex(where: { $0.id == taskID }),
-              !tasks[source].isCompleted, !tasks[source].isArchived else { return false }
+              !tasks[source].isCompleted, !tasks[source].isArchived, tasks[source].planID == nil else { return false }
         let task = tasks[source]
         let markerID = progressConfiguration.isEnabled ? progressMarker(for: task).id : nil
         guard let last = activeTasks(in: task.groupID, progressMarkerID: markerID).last, last.id != taskID else { return false }
@@ -451,7 +569,12 @@ final class TaskStore: ObservableObject {
         guard let source = tasks.firstIndex(where: { $0.id == task.id }) else { return }
         let current = tasks[source]
         let marker = progressConfiguration.isEnabled ? progressMarker(for: current).id : nil
-        let lane = displayedActiveTasks(in: displayGroupID(for: current), progressMarkerID: marker)
+        let lane: [TaskItem]
+        if let plan = plan(for: current.planID) {
+            lane = activePlanSections(for: plan).first { $0.id == progressMarker(for: current).id }?.tasks ?? []
+        } else {
+            lane = displayedActiveTasks(in: displayGroupID(for: current), progressMarkerID: marker)
+        }
         guard let index = lane.firstIndex(where: { $0.id == current.id }) else { return }
         let neighbor = index + (down ? 1 : -1)
         guard lane.indices.contains(neighbor),
@@ -474,13 +597,13 @@ final class TaskStore: ObservableObject {
     func move(taskID: UUID, toGroup groupID: UUID?, progressMarkerID: UUID? = nil, before destinationID: UUID? = nil, persist: Bool = true) -> Bool {
         guard !hasLoadFailure, groupID == nil || groups.contains(where: { $0.id == groupID }),
               let source = tasks.firstIndex(where: { $0.id == taskID }),
-              !tasks[source].isCompleted, !tasks[source].isArchived else { return false }
+              !tasks[source].isCompleted, !tasks[source].isArchived, tasks[source].planID == nil else { return false }
         if let progressMarkerID, progressMarkersByID[progressMarkerID] == nil { return false }
         let markerID = progressMarkerID ?? (progressConfiguration.isEnabled ? progressMarker(for: tasks[source]).id : tasks[source].progressMarkerID)
         if let destinationID {
             guard destinationID != taskID,
                   let destination = tasks.first(where: { $0.id == destinationID }),
-                  !destination.isCompleted, !destination.isArchived, displayGroupID(for: destination) == groupID,
+                  !destination.isCompleted, !destination.isArchived, destination.planID == nil, displayGroupID(for: destination) == groupID,
                   !progressConfiguration.isEnabled || progressMarker(for: destination).id == markerID else { return false }
         }
         var candidate = tasks
@@ -491,11 +614,11 @@ final class TaskStore: ObservableObject {
         if let destinationID, let index = candidate.firstIndex(where: { $0.id == destinationID }) {
             insertionIndex = index
         } else if let last = candidate.lastIndex(where: {
-            !$0.isCompleted && !$0.isArchived && displayGroupID(for: $0) == groupID &&
+            !$0.isCompleted && !$0.isArchived && $0.planID == nil && displayGroupID(for: $0) == groupID &&
                 (!progressConfiguration.isEnabled || progressMarker(for: $0).id == markerID)
         }) {
             insertionIndex = last + 1
-        } else if let last = candidate.lastIndex(where: { !$0.isCompleted && !$0.isArchived && displayGroupID(for: $0) == groupID }) {
+        } else if let last = candidate.lastIndex(where: { !$0.isCompleted && !$0.isArchived && $0.planID == nil && displayGroupID(for: $0) == groupID }) {
             insertionIndex = last + 1
         } else { insertionIndex = min(source, candidate.count) }
         guard insertionIndex != source || task.groupID != tasks[source].groupID || task.progressMarkerID != tasks[source].progressMarkerID else { return false }
@@ -529,6 +652,7 @@ final class TaskStore: ObservableObject {
             let data = try Self.load(from: storageURL)
             tasks = data.tasks
             groups = data.groups
+            plans = data.plans ?? []
             if progressConfiguration != data.progressConfiguration { progressConfiguration = data.progressConfiguration }
             savedData = data
             reminderIssues = data.reminderIssues
@@ -541,10 +665,13 @@ final class TaskStore: ObservableObject {
         }
     }
 
-    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil, clearingIssueFor id: UUID? = nil) -> Bool {
+    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil, plans candidatePlans: [TaskPlan]? = nil, clearingIssueFor id: UUID? = nil) -> Bool {
         guard !hasLoadFailure else { return false }
         let configuration = progress ?? progressConfiguration
         var snapshot = PlanningData(tasks: candidate, groups: candidateGroups, progressConfiguration: configuration)
+        let nextPlans = candidatePlans ?? plans
+        snapshot.plans = nextPlans.isEmpty ? nil : nextPlans
+        if snapshot.plans != nil { snapshot.version = 5 }
         snapshot.reminderIssues = reminderIssues
         if let id { snapshot.reminderIssues.removeValue(forKey: id) }
         do {
@@ -555,6 +682,7 @@ final class TaskStore: ObservableObject {
             }
             if tasks != candidate { tasks = candidate }
             if groups != candidateGroups { groups = candidateGroups }
+            if let candidatePlans { plans = candidatePlans }
             if progressConfiguration != configuration { progressConfiguration = configuration }
             savedData = snapshot
             errorMessage = nil
@@ -630,12 +758,16 @@ final class TaskStore: ObservableObject {
         let decoder = JSONDecoder()
         let data: PlanningData
         if let container = try? decoder.decode(PlanningData.self, from: bytes) {
-            guard (1...4).contains(container.version) else { throw StorageFailure.unsupportedVersion }
+            guard (1...5).contains(container.version) else { throw StorageFailure.unsupportedVersion }
             data = container
         } else {
             data = PlanningData(tasks: try decoder.decode([TaskItem].self, from: bytes), groups: [])
         }
-        guard Set(data.tasks.map(\.id)).count == data.tasks.count,
+        let plans = data.plans ?? []
+        let planIDs = Set(plans.map(\.id))
+        guard planIDs.count == plans.count, plans.allSatisfy({ $0.workflow.isValid }),
+              data.tasks.allSatisfy({ $0.planID.map(planIDs.contains) ?? true }),
+              Set(data.tasks.map(\.id)).count == data.tasks.count,
               Set(data.groups.map(\.id)).count == data.groups.count,
               data.progressConfiguration.isValid,
               data.tasks.allSatisfy({ !$0.isArchived || $0.isCompleted }) else { throw StorageFailure.invalidData }

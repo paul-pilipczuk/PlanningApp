@@ -39,6 +39,7 @@
 		A10000000000000000000032 /* TaskProgressSettingsView.swift */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032; };
 		B20000000000000000000122 /* TaskProgressUITests.swift */ = {isa = PBXBuildFile; fileRef = B20000000000000000000022; };
 		A10000000000000000000036 /* TaskPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* TaskPlan.swift */; };
+		A10000000000000000000037 /* ActivePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* ActivePlanView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -77,6 +78,7 @@
 		A20000000000000000000032 /* TaskProgressSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProgressSettingsView.swift; sourceTree = "<group>"; };
 		B20000000000000000000022 /* TaskProgressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProgressUITests.swift; sourceTree = "<group>"; };
 		A20000000000000000000036 /* TaskPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPlan.swift; sourceTree = "<group>"; };
+		A20000000000000000000037 /* ActivePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivePlanView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -151,6 +153,7 @@
 				A20000000000000000000023 /* FloatingNavigationBar.swift */,
 				A20000000000000000000022 /* PlanningRootView.swift */,
 				A20000000000000000000005 /* TaskListView.swift */,
+				A20000000000000000000037 /* ActivePlanView.swift */,
 				A20000000000000000000006 /* AddTaskView.swift */,
 				A20000000000000000000007 /* RenameTaskView.swift */,
 				A20000000000000000000008 /* NotificationSettingsView.swift */,
@@ -250,6 +253,7 @@
 				A10000000000000000000003 /* NotificationManager.swift in Sources */,
 				A10000000000000000000004 /* TaskStore.swift in Sources */,
 				A10000000000000000000005 /* TaskListView.swift in Sources */,
+				A10000000000000000000037 /* ActivePlanView.swift in Sources */,
 				A10000000000000000000006 /* AddTaskView.swift in Sources */,
 				A10000000000000000000007 /* RenameTaskView.swift in Sources */,
 				A10000000000000000000008 /* NotificationSettingsView.swift in Sources */,

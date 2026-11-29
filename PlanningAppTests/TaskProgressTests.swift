@@ -622,3 +622,38 @@ extension TaskProgressTests {
         XCTAssertEqual(try JSONDecoder().decode(TaskItem.self, from: data), task)
     }
 }
+
+extension TaskProgressTests {
+    func testPlansKeepMembershipWorkflowAndProgressAcrossReload() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = TaskStore(storageURL: url, notifications: nil)
+        let first = try XCTUnwrap(store.createPlan(title: "  Launch  "))
+        let second = try XCTUnwrap(store.createPlan(title: "Review"))
+        var workflow = first.workflow
+        let waiting = ProgressMarker(label: "Waiting")
+        workflow.markers.append(waiting)
+        XCTAssertTrue(store.updatePlanWorkflow(planID: first.id, workflow: workflow))
+        XCTAssertTrue(store.add(title: "Review draft", description: "", groupID: nil,
+                                reminder: ReminderSettings(), progressMarkerID: waiting.id, planID: first.id))
+        XCTAssertFalse(store.add(title: "Wrong stage", description: "", groupID: nil,
+                                 reminder: ReminderSettings(), progressMarkerID: waiting.id, planID: second.id))
+        XCTAssertTrue(store.add(title: "Buy coffee", description: "", groupID: nil, reminder: ReminderSettings()))
+        let member = try XCTUnwrap(store.planTasks(for: first.id).first)
+        XCTAssertEqual(store.standaloneTasks.map(\.title), ["Buy coffee"])
+        XCTAssertEqual(store.activePlanSections(for: try XCTUnwrap(store.plan(for: first.id))).last?.tasks, [member])
+        XCTAssertTrue(store.toggleCompletion(for: member.id))
+        XCTAssertEqual(store.planProgress(for: first.id).completed, 1)
+
+        let reopened = TaskStore(storageURL: url, notifications: nil)
+        XCTAssertFalse(reopened.hasLoadFailure)
+        XCTAssertEqual(reopened.plans.map(\.title), ["Launch", "Review"])
+        XCTAssertEqual(reopened.planProgress(for: first.id).total, 1)
+        XCTAssertEqual(reopened.planProgress(for: first.id).completed, 1)
+        XCTAssertEqual(reopened.completedPlanTasks(for: first.id).map(\.id), [member.id])
+        XCTAssertEqual(reopened.plan(for: first.id)?.workflow, workflow)
+        XCTAssertEqual(reopened.plan(for: second.id)?.workflow, second.workflow)
+        reopened.releasePresentationCaches()
+        XCTAssertEqual(reopened.planProgress(for: first.id).completed, 1)
+    }
+}

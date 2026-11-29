@@ -133,6 +133,14 @@ struct TaskProgressSection: Identifiable {
     let marker: ProgressMarker
     let tasks: [TaskItem]
     var id: UUID { marker.id }
+    var rows: [PlanTaskRow] = []
+}
+
+struct PlanTaskRow: Identifiable {
+    let task: TaskItem
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    var id: UUID { task.id }
 }
 
 struct PlanningData: Codable {
@@ -141,9 +149,10 @@ struct PlanningData: Codable {
     var groups: [TaskGroup]
     var progressConfiguration = ProgressConfiguration()
 
+    var plans: [TaskPlan]?
     var reminderIssues: [UUID: ReminderIssue] = [:]
 
-    private enum CodingKeys: String, CodingKey { case version, tasks, groups, progressConfiguration, reminderIssues }
+    private enum CodingKeys: String, CodingKey { case version, tasks, groups, progressConfiguration, plans, reminderIssues }
 
     init(version: Int = 4, tasks: [TaskItem], groups: [TaskGroup], progressConfiguration: ProgressConfiguration = ProgressConfiguration()) {
         self.version = version
@@ -158,11 +167,12 @@ struct PlanningData: Codable {
         tasks = try values.decode([TaskItem].self, forKey: .tasks)
         groups = try values.decode([TaskGroup].self, forKey: .groups)
         let progress = try values.decodeIfPresent(ProgressConfiguration.self, forKey: .progressConfiguration)
-        if version == 4 && progress == nil {
+        if (4...5).contains(version) && progress == nil {
             throw DecodingError.dataCorruptedError(forKey: .progressConfiguration, in: values,
                                                   debugDescription: "Progress configuration is missing.")
         }
         progressConfiguration = progress ?? ProgressConfiguration()
+        plans = try values.decodeIfPresent([TaskPlan].self, forKey: .plans)
         reminderIssues = try values.decodeIfPresent([UUID: ReminderIssue].self, forKey: .reminderIssues) ?? [:]
     }
 }

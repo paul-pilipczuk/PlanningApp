@@ -7,11 +7,13 @@ struct TaskListView: View {
     @Binding var isAddingTask: Bool
     let onScrollOffset: (CGFloat) -> Void
     let onTaskCreated: () -> Void
+    var plan: TaskPlan? = nil
 
     @EnvironmentObject private var taskStore: TaskStore
     @EnvironmentObject private var preferences: AppPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedPlan: TaskPlan?
     @State private var taskToEdit: TaskItem?
     @State private var taskPendingDeletion: TaskItem?
     @State private var editorDeletion: TaskItem?
@@ -34,7 +36,7 @@ struct TaskListView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if tab == .active && visibleTasks.isEmpty {
+            if tab == .active && plan == nil && taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty {
                 emptyActiveCanvas
             } else {
                 taskScrollView
@@ -68,6 +70,9 @@ struct TaskListView: View {
             guard let id, let task = visibleTasks.first(where: { $0.id == id }) else { return }
             openingTaskID = nil
             taskToEdit = task
+        }
+        .sheet(item: $selectedPlan) { selectedPlan in
+            ActivePlanDetail(planID: selectedPlan.id)
         }
         .sheet(isPresented: $isAddingTask) { editor(task: nil) }
         .sheet(item: $taskToEdit, onDismiss: {
@@ -103,10 +108,21 @@ struct TaskListView: View {
     private var taskScrollView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                if visibleTasks.isEmpty {
-                    emptyState
+                if let plan {
+                    planRows(plan)
                 } else if tab == .active {
-                    ForEach(taskStore.activeRows) { row in
+                    if !taskStore.plans.isEmpty {
+                        Text("Plans").font(.headline).accessibilityAddTraits(.isHeader)
+                        ForEach(taskStore.plans) { plan in
+                            planButton(plan)
+                        }
+                        Text("Standalone tasks").font(.headline).accessibilityAddTraits(.isHeader)
+                            .padding(.top, 6)
+                        if taskStore.standaloneTasks.isEmpty {
+                            Text("No standalone tasks").foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(taskStore.standaloneTasks.isEmpty ? [] : taskStore.activeRows) { row in
                         switch row {
                         case .group(let group, let isEmpty): groupHeader(group, isEmpty: isEmpty)
                         case .progress(let groupID, let marker, let isEmpty): progressHeader(marker, groupID: groupID, isEmpty: isEmpty).padding(.leading, 8)
@@ -117,10 +133,12 @@ struct TaskListView: View {
                                 .padding(.leading, taskStore.progressConfiguration.isEnabled ? 8 : 0)
                         }
                     }
+                } else if visibleTasks.isEmpty {
+                    emptyState
                 } else {
                     ForEach(taskStore.completedTasks) { task in taskRow(task) }
                 }
-                if tab == .active {
+                if tab == .active && plan == nil && !taskStore.standaloneTasks.isEmpty {
                     Color.clear.frame(height: 140)
                         .contentShape(Rectangle())
                         .onTapGesture { isAddingTask = true }
@@ -128,7 +146,7 @@ struct TaskListView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, 92)
+            .padding(.bottom, plan == nil ? 92 : 0)
             .background(TaskScrollContentReader())
             .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: taskStore.taskRevision)
         }
@@ -138,6 +156,58 @@ struct TaskListView: View {
         })
         .accessibilityIdentifier("taskList.\(tab.rawValue)")
         .id(tab)
+    }
+
+    private func planButton(_ plan: TaskPlan) -> some View {
+        let count = taskStore.planProgress(for: plan.id)
+        return Button { selectedPlan = plan } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "folder").accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(plan.title).font(.headline)
+                    Text(count.total == 0 ? "No tasks yet" : "\(count.completed) of \(count.total) tasks complete")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .padding(12)
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("plan.row.\(plan.title)")
+    }
+
+    @ViewBuilder
+    private func planRows(_ plan: TaskPlan) -> some View {
+        let count = taskStore.planProgress(for: plan.id)
+        let completed = taskStore.completedPlanTasks(for: plan.id)
+        if count.total == 0 {
+            ContentUnavailableView("No tasks yet", systemImage: "checklist",
+                                   description: Text("Add a task to start working through this plan."))
+        } else if count.total == count.completed && completed.isEmpty {
+            ContentUnavailableView("Tasks archived", systemImage: "archivebox",
+                                   description: Text("Find this plan’s finished tasks in Archived."))
+        } else {
+            ForEach(taskStore.activePlanSections(for: plan)) { section in
+                if !section.tasks.isEmpty {
+                    Text(section.marker.label).font(.headline).accessibilityAddTraits(.isHeader)
+                    ForEach(section.rows) { row in
+                        let task = row.task
+                        taskRow(task, canMoveUp: row.canMoveUp, canMoveDown: row.canMoveDown)
+                    }
+                }
+            }
+            if !completed.isEmpty {
+                Text("Completed").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(completed) { task in taskRow(task) }
+            }
+        }
     }
 
     private func groupHeader(_ group: TaskGroup?, isEmpty: Bool) -> some View {
@@ -204,8 +274,8 @@ struct TaskListView: View {
     private var emptyActiveCanvas: some View {
         Button { isAddingTask = true } label: {
             VStack(spacing: 8) {
-                Text("No plans yet").font(.title2.bold()).foregroundStyle(.primary)
-                Text("Tap anywhere to add a plan.")
+                Text("Nothing active yet").font(.title2.bold()).foregroundStyle(.primary)
+                Text("Tap to add a task.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -216,13 +286,14 @@ struct TaskListView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add task")
-        .accessibilityValue("No plans yet")
+        .accessibilityValue("Nothing active yet")
         .accessibilityHint("Opens a new task.")
         .accessibilityIdentifier("task.emptyActive")
     }
 
     private var visibleTasks: [TaskItem] {
-        tab == .completed ? taskStore.completedTasks : taskStore.incompleteTasks
+        if let plan { return taskStore.planTasks(for: plan.id) }
+        return tab == .completed ? taskStore.completedTasks : taskStore.incompleteTasks
     }
 
     private func requestDeletion(_ task: TaskItem) {
@@ -231,9 +302,10 @@ struct TaskListView: View {
     }
 
     private func editor(task: TaskItem?) -> TaskEditorView {
-        TaskEditorView(task: task, groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
+        let editorPlan = taskStore.plan(for: task?.planID) ?? plan
+        return TaskEditorView(task: task, plan: editorPlan, groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
             if let task { taskStore.update(taskID: task.id, title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID) }
-            else { taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID) }
+            else { taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID, planID: editorPlan?.id) }
         }, onCreateGroup: { taskStore.createGroup(named: $0) }, onRequestDelete: task.map { savedTask in { editorDeletion = savedTask } }, onArchive: task.flatMap { savedTask in
             savedTask.isCompleted ? { taskStore.archive(taskID: savedTask.id) } : nil
         }, onRequestCopy: task.flatMap { savedTask in
@@ -242,7 +314,7 @@ struct TaskListView: View {
     }
 
     private func taskRow(_ task: TaskItem, canMoveUp: Bool = false, canMoveDown: Bool = false) -> some View {
-        TaskRow(task: task, canMoveUp: canMoveUp, canMoveDown: canMoveDown, isDeleteVisible: taskShowingDeleteID == task.id,
+        TaskRow(task: task, allowsDrag: plan == nil, canMoveUp: canMoveUp, canMoveDown: canMoveDown, isDeleteVisible: taskShowingDeleteID == task.id,
                 onComplete: { taskShowingDeleteID = nil; taskStore.toggleCompletion(for: task.id) },
                 onTaskTap: { taskShowingDeleteID = nil; taskToEdit = task },
                 onLongPress: { taskToEdit = task },
@@ -253,7 +325,7 @@ struct TaskListView: View {
                     return archived
                 } : nil, onDelete: { requestDeletion(task) },
                 onDragChanged: { location, translation in
-                    guard tab == .active else { return }
+                    guard tab == .active, plan == nil else { return }
                     beginDragging(task)
                     guard draggedTaskID == task.id else { return }
                     dragPosition.translation = translation
@@ -264,7 +336,7 @@ struct TaskListView: View {
                     if draggedTaskID == task.id { cancelDragging() }
                 })
             .background {
-                if tab == .active { taskFrameReader(for: task) }
+                if tab == .active && plan == nil { taskFrameReader(for: task) }
             }
             .accessibilityAction(named: "Task details") { taskToEdit = task }
             .opacity(draggedTaskID == task.id ? 0 : 1)
@@ -536,6 +608,7 @@ private struct TaskFramePreferenceKey: PreferenceKey { static var defaultValue: 
 
 private struct TaskRow: View {
     let task: TaskItem
+    var allowsDrag = true
     var canMoveUp = false
     var canMoveDown = false
     let isDeleteVisible: Bool
@@ -570,7 +643,7 @@ private struct TaskRow: View {
                     actions
                 }
             }
-            if taskStore.progressConfiguration.isEnabled {
+            if taskStore.progressConfiguration(for: task).isEnabled {
                 TaskProgressIndicator(task: task)
             }
         }
@@ -639,7 +712,7 @@ private struct TaskRow: View {
 
     private var primaryInteraction: some View {
         taskContent.overlay {
-            if task.isCompleted || isDeleteVisible {
+            if task.isCompleted || isDeleteVisible || !allowsDrag {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(perform: onTaskTap)
                     .onLongPressGesture(perform: onLongPress)

@@ -6,6 +6,7 @@ struct TaskEditorView: View {
     @EnvironmentObject private var taskStore: TaskStore
     let task: TaskItem?
     let groups: [TaskGroup]
+    let plan: TaskPlan?
     let onSave: (String, String, UUID?, ReminderSettings, UUID?) -> Bool
     let onCreateGroup: (String) -> TaskGroup?
     let onRequestDelete: (() -> Void)?
@@ -29,8 +30,9 @@ struct TaskEditorView: View {
     private enum Field: Hashable { case title, description }
     private enum GroupChoice: Hashable { case general, existing(UUID), create }
 
-    init(task: TaskItem? = nil, draft: TaskItem? = nil, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
+    init(task: TaskItem? = nil, draft: TaskItem? = nil, plan: TaskPlan? = nil, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
         self.task = task
+        self.plan = plan
         self.groups = groups
         self.onSave = onSave
         self.onCreateGroup = onCreateGroup
@@ -57,16 +59,20 @@ struct TaskEditorView: View {
                         .submitLabel(.done)
                         .onSubmit { focusedField = nil }
                         .accessibilityIdentifier("task.title")
-                    Picker("Group", selection: groupChoice) {
-                        Text("General").tag(GroupChoice.general)
-                        ForEach(editorGroups) { group in
-                            Text(group.name).tag(GroupChoice.existing(group.id))
+                    if let plan {
+                        LabeledContent("Plan", value: plan.title)
+                    } else {
+                        Picker("Group", selection: groupChoice) {
+                            Text("General").tag(GroupChoice.general)
+                            ForEach(editorGroups) { group in
+                                Text(group.name).tag(GroupChoice.existing(group.id))
+                            }
+                            Divider()
+                            Label("New group", systemImage: "plus").tag(GroupChoice.create)
                         }
-                        Divider()
-                        Label("New group", systemImage: "plus").tag(GroupChoice.create)
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("task.group")
                     }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("task.group")
                 }
                 Section("Description") {
                     TextEditor(text: $description).frame(minHeight: 90)
@@ -74,9 +80,9 @@ struct TaskEditorView: View {
                         .accessibilityLabel("Description")
                         .accessibilityIdentifier("task.description")
                 }
-                if taskStore.progressConfiguration.isEnabled {
+                if workflow.isEnabled {
                     Section {
-                        TaskProgressSlider(markerID: $progressMarkerID)
+                        TaskProgressSlider(markerID: $progressMarkerID, labels: workflow.markers)
                     } header: { Text("Progress") }
                       footer: { Text("Progress labels don’t complete a task. Use its completion circle when it’s done.") }
                 }
@@ -134,7 +140,7 @@ struct TaskEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(task == nil ? "Add" : "Save") {
-                        let progressID = taskStore.progressConfiguration.isEnabled ? resolvedProgressMarkerID : nil
+                        let progressID = workflow.isEnabled ? resolvedProgressMarkerID : nil
                         if onSave(title, description, groupID, reminder, progressID) { dismiss() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -188,15 +194,18 @@ struct TaskEditorView: View {
 
     private var hasChanges: Bool {
         let task = initial
-        let progressChanged = taskStore.progressConfiguration.isEnabled &&
-            resolvedProgressMarkerID != taskStore.progressMarker(for: task).id
+        let progressChanged = workflow.isEnabled &&
+            resolvedProgressMarkerID != resolvedMarkerID(task.progressMarkerID)
         return title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
     }
 
     /// Match the slider's fallback without discarding hidden metadata when disabled.
-    private var resolvedProgressMarkerID: UUID {
-        let labels = taskStore.progressConfiguration.markers
-        return labels.first(where: { $0.id == progressMarkerID })?.id ?? labels[0].id
+    private var workflow: ProgressConfiguration { plan?.workflow ?? taskStore.progressConfiguration }
+
+    private var resolvedProgressMarkerID: UUID { resolvedMarkerID(progressMarkerID) }
+
+    private func resolvedMarkerID(_ id: UUID?) -> UUID {
+        workflow.markers.first { $0.id == id }?.id ?? workflow.markers[0].id
     }
 
 }

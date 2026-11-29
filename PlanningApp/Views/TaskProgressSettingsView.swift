@@ -11,8 +11,10 @@ struct TaskProgressSettingsView: View {
     @State private var confirmingDiscard = false
     @State private var editMode: EditMode = .inactive
     private let original: ProgressConfiguration
+    private let planID: UUID?
 
-    init(configuration: ProgressConfiguration) {
+    init(configuration: ProgressConfiguration, planID: UUID? = nil) {
+        self.planID = planID
         original = configuration
         _draft = State(initialValue: configuration)
     }
@@ -65,13 +67,18 @@ struct TaskProgressSettingsView: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            .navigationTitle("Progress labels")
+            .navigationTitle(planID == nil ? "Progress labels" : "Workflow")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft != original { confirmingDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if taskStore.updateProgressConfiguration(draft) { dismiss() }
+                        let saved = if let planID {
+                            taskStore.updatePlanWorkflow(planID: planID, workflow: draft)
+                        } else {
+                            taskStore.updateProgressConfiguration(draft)
+                        }
+                        if saved { dismiss() }
                     }
                     .disabled(!draft.isValid || draft == original)
                     .accessibilityIdentifier("progress.saveLabels")
@@ -164,7 +171,7 @@ struct TaskProgressIndicator: View {
     @EnvironmentObject private var taskStore: TaskStore
 
     var body: some View {
-        let labels = taskStore.progressConfiguration.markers
+        let labels = taskStore.progressConfiguration(for: task).markers
         let marker = taskStore.progressMarker(for: task)
         Label(task.isCompleted ? "Completed" : marker.label, systemImage: task.isCompleted ? "checkmark" : "flag")
             .font(.caption.weight(.medium))
@@ -188,14 +195,13 @@ struct TaskProgressIndicator: View {
 
 struct TaskProgressSlider: View {
     @Binding var markerID: UUID?
-    @EnvironmentObject private var taskStore: TaskStore
+    let labels: [ProgressMarker]
 
     private var selectedIndex: Int {
-        taskStore.progressConfiguration.markers.firstIndex { $0.id == markerID } ?? 0
+        labels.firstIndex { $0.id == markerID } ?? 0
     }
 
     var body: some View {
-        let labels = taskStore.progressConfiguration.markers
         if labels.count > 1 {
             Slider(value: Binding(get: { Double(selectedIndex) }, set: { markerID = labels[Int($0.rounded())].id }),
                    in: 0...Double(labels.count - 1), step: 1)

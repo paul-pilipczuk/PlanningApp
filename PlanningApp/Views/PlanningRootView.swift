@@ -11,6 +11,7 @@ struct PlanningRootView: View {
     @State private var selectedTab: PlanningTab = .active
     @StateObject private var navigation = FloatingNavigationController()
     @State private var isAddingTask = false
+    @State private var isAddingPlan = false
     @State private var feedbackSequence: UInt64 = 0
     @State private var hasInitializedScroll = false
 
@@ -18,12 +19,11 @@ struct PlanningRootView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    PlanningPageHeader(tab: selectedTab, isCompact: navigation.isHeaderCompact) {
-                        isAddingTask = true
-                    }
+                    PlanningPageHeader(tab: selectedTab, isCompact: navigation.isHeaderCompact,
+                                       onAdd: { isAddingTask = true }, onAddPlan: { isAddingPlan = true })
                     .disabled(taskStore.hasLoadFailure)
                     .onTapGesture {
-                        if selectedTab == .active && taskStore.incompleteTasks.isEmpty && !taskStore.hasLoadFailure {
+                        if selectedTab == .active && taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty && !taskStore.hasLoadFailure {
                             isAddingTask = true
                         }
                     }
@@ -79,11 +79,14 @@ struct PlanningRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             taskStore.releasePresentationCaches()
         }
-        .onChange(of: taskStore.incompleteTasks.isEmpty) { _, isEmpty in
+        .onChange(of: taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty) { _, isEmpty in
             if selectedTab == .active && isEmpty { navigation.reset(); navigation.updateScrollOffset(0) }
         }
         .onChange(of: taskStore.hasLoadFailure) { _, failed in
             if !failed { openReminderIfReady() }
+        }
+        .sheet(isPresented: $isAddingPlan) {
+            NewPlanEditor()
         }
         .onChange(of: reminders.readyTaskID, initial: true) { _, _ in openReminderIfReady() }
         .onChange(of: preferences.keepNavigationExpanded) { _, _ in navigation.expand() }
@@ -164,7 +167,7 @@ struct PlanningRootView: View {
 
     private func reportScroll(_ offset: CGFloat, from tab: PlanningTab) {
         guard tab == selectedTab else { return }
-        guard tab != .active || !taskStore.incompleteTasks.isEmpty else { return }
+        guard tab != .active || !taskStore.standaloneTasks.isEmpty || !taskStore.plans.isEmpty else { return }
         navigation.updateScrollOffset(offset)
     }
 
@@ -190,6 +193,7 @@ private struct PlanningPageHeader: View {
     let tab: PlanningTab
     let isCompact: Bool
     let onAdd: () -> Void
+    let onAddPlan: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -205,22 +209,16 @@ private struct PlanningPageHeader: View {
                 title.font(.largeTitle.bold()).transition(.opacity)
             }
         }
-        .padding(.horizontal, isCompact && tab == .active ? 56 : 0)
-        .padding(.trailing, !isCompact && tab == .active ? 56 : 0)
+        .padding(.leading, isCompact && tab == .active ? 96 : 0)
+        .padding(.trailing, tab == .active ? 96 : 0)
         .frame(maxWidth: .infinity, minHeight: isCompact ? compactHeight : expandedHeight,
                alignment: isCompact ? .center : .leading)
         .overlay(alignment: .trailing) {
             if tab == .active {
-                Button(action: onAdd) {
-                    Image(systemName: "plus")
-                        .font(.title2.weight(.medium))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                HStack(spacing: 6) {
+                    addButton("New plan", icon: "folder.badge.plus", id: "plan.add", action: onAddPlan)
+                    addButton("Add task", icon: "plus", id: "task.add", action: onAdd)
                 }
-                .buttonStyle(.plain)
-                .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
-                .accessibilityLabel("Add task")
-                .accessibilityIdentifier("task.add")
             }
         }
         .padding(.horizontal, 16)
@@ -233,6 +231,19 @@ private struct PlanningPageHeader: View {
             }
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.22), value: isCompact)
+    }
+
+    private func addButton(_ label: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title2.weight(.medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private var title: some View {
