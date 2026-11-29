@@ -482,7 +482,7 @@ final class NavigationUITests: XCTestCase {
         add(hierarchy)
     }
 
-    func testMoveFeedbackIsBriefAndDoesNotMoveThePageHeaderOrNavigation() {
+    func testMoveFeedbackIsBriefAndDoesNotMoveThePageHeaderOrNavigation() throws {
         app.buttons["tab.completed"].tap()
         let header = app.staticTexts["page.title"].frame
         let navigation = app.otherElements["navigation.bar"].frame
@@ -490,10 +490,17 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Archive"].tap()
         let feedback = app.buttons["task.feedback"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 2))
-        XCTAssertEqual(feedback.label, "Moved to Archived")
-        XCTAssertEqual(app.staticTexts["page.title"].frame.minY, header.minY, accuracy: 1)
-        XCTAssertEqual(app.otherElements["navigation.bar"].frame.minY, navigation.minY, accuracy: 1)
-        XCTAssertGreaterThan(feedback.frame.minY, app.frame.height / 2)
+        // Compare all three frames while the same transient message is on screen.
+        let screen = try app.snapshot()
+        func element(_ identifier: String, in snapshot: XCUIElementSnapshot) -> XCUIElementSnapshot? {
+            if snapshot.identifier == identifier { return snapshot }
+            return snapshot.children.lazy.compactMap { element(identifier, in: $0) }.first
+        }
+        let message = try XCTUnwrap(element("task.feedback", in: screen))
+        XCTAssertEqual(message.label, "Moved to Archived")
+        XCTAssertGreaterThan(message.frame.minY, screen.frame.height / 2)
+        XCTAssertEqual(try XCTUnwrap(element("page.title", in: screen)).frame.minY, header.minY, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(element("navigation.bar", in: screen)).frame.minY, navigation.minY, accuracy: 1)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Short status message above stable navigation"
         screenshot.lifetime = .keepAlways

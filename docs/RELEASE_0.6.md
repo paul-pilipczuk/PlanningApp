@@ -344,6 +344,8 @@ A scheduling result updates the last committed snapshot, preserving any in-fligh
 
 The follow-up passed all 84 unit tests and both reminder UI regressions on the iPhone SE (iOS 17.2) and iPhone 17 Pro (iOS 26.5) simulators. The routing test backgrounds a dirty draft, injects a sample reminder, keeps editing, then discards the draft and verifies the destination tab and task title. The unsigned iPhone Release build passed.
 
+The broader iOS 26.5 UI run exposed a timing problem in the brief archive-feedback check. It read the message successfully, then queried its frame after the three-second display interval. The revised test compares the message, header and navigation frames from one accessibility snapshot. It passed three consecutive runs on iOS 26.5 and one on the SE.
+
 A matched Debug fixture on the iPhone SE simulator (iOS 17.2) counted snapshot writes for one task. Both revisions wrote once to add it. The previous build made no further writes and lost the failure on cold reopen. The fix wrote once when scheduling failed and once when retry succeeded. A retry with the same failure and 50 repeated issue reads added zero writes. These counts measure persistence behavior.
 
 ### Phone checks
