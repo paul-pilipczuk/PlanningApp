@@ -2,6 +2,12 @@
 
 Read README.md and docs/UX_CONVENTIONS.md for product behavior. Follow the existing SwiftUI style and iOS 17 deployment baseline.
 
+## Main page headings
+
+Use one shared heading treatment across Active, Completed, Archived, and Settings. Use Settings as the visual reference. Match title typography, alignment, spacing, and the large-to-compact scroll transition on all four pages. Center the compact title and blend the header into each page’s background with the same soft content edge. Keep page-specific controls clear of the title.
+
+When changing a main page’s heading, background, or scroll behavior, review all four pages together at the top and after scrolling. Run `testEveryPageUsesTheSameCompactHeaderInBothAppearances` and inspect the screenshots in light and dark appearance at an accessibility text size on a narrow supported iPhone layout.
+
 ## Performance is a product requirement
 
 Keep Planning lightweight and responsive as features and saved data grow, including on older supported iPhones. Consult docs/PERFORMANCE.md before changing task rendering, scroll/drag state, persistence, or visual effects.
