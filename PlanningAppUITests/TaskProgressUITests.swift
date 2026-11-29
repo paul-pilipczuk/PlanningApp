@@ -187,14 +187,16 @@ final class TaskProgressUITests: XCTestCase {
             XCTAssertTrue(app.buttons["navigation.expand"].waitForExistence(timeout: 3))
         }
         for _ in 0..<4 where target.frame.maxY > navigation.frame.minY - 8 {
-            // Scroll the margin so preparation cannot start a task drag.
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.75))
-                .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.67)),
-                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            // Reveal the drop heading above navigation, keeping the source row onscreen.
+            let remaining = target.frame.maxY - (navigation.frame.minY - 8)
+            let distance = min(max(remaining, 24), list.frame.height * 0.45)
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.75))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(source.isHittable)
         XCTAssertTrue(peer.isHittable)
-        XCTAssertTrue(target.isHittable)
+        XCTAssertTrue(target.isHittable, "Drop heading \(target.frame), list \(list.frame), navigation \(navigation.frame)")
         XCTAssertLessThan(source.frame.midY, peer.frame.midY)
         XCTAssertGreaterThan(target.frame.minY, peer.frame.maxY)
         let bar = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Progress for Plan the week")).firstMatch

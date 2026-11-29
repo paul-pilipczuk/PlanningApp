@@ -186,9 +186,12 @@ final class NavigationUITests: XCTestCase {
         app.buttons["tab.settings"].tap()
         let settings = app.scrollViews["settings.scroll"]
         let permission = app.staticTexts["Permission"]
-        for _ in 0..<4 {
+        // Move less than a viewport so the SE cannot skip the label between checks.
+        for _ in 0..<8 {
             if permission.isHittable { break }
-            settings.swipeUp()
+            let start = settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            let end = settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         XCTAssertTrue(permission.isHittable)
         let section = app.staticTexts["Notifications"]
