@@ -765,4 +765,75 @@ extension TaskProgressTests {
         XCTAssertTrue(store.toggleCompletion(for: member.id))
         XCTAssertEqual(store.activePlanSections(for: plan).first?.tasks, [member])
     }
+
+    func testTransferUsesMatchingStageByNameAndStartsUnadvancedTasksAtTheBeginning() throws {
+        let first = ProgressMarker(label: "Draft")
+        let review = ProgressMarker(label: "IN PROGRESS")
+        let plan = TaskPlan(title: "Publish", workflow: ProgressConfiguration(isEnabled: true, markers: [first, review]))
+        let started = TaskItem(title: "Started", progressMarkerID: doing.id)
+        let waiting = TaskItem(title: "Waiting", progressMarkerID: todo.id)
+        var data = PlanningData(tasks: [started, waiting], groups: [], progressConfiguration: ProgressConfiguration(isEnabled: true))
+        data.plans = [plan]
+        let store = TaskStore(sampleData: data)
+        let match = try XCTUnwrap(store.planTransfer(for: started.id, to: plan.id))
+        let start = try XCTUnwrap(store.planTransfer(for: waiting.id, to: plan.id))
+        XCTAssertNil(match.stageOption)
+        XCTAssertNil(start.stageOption)
+        XCTAssertTrue(store.moveTask(toPlan: match))
+        XCTAssertTrue(store.moveTask(toPlan: start))
+        XCTAssertEqual(store.planTasks(for: plan.id).map(\.progressMarkerID), [review.id, first.id])
+        XCTAssertTrue(store.standaloneTasks.isEmpty)
+        XCTAssertNil(store.planTransfer(for: started.id, to: plan.id))
+    }
+
+    func testUnmatchedStageChoiceCommitsMembershipAndWorkflowTogether() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var refuseWrite = false
+        let store = TaskStore(storageURL: url, notifications: nil, write: { data, url in
+            if refuseWrite { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: url, options: .atomic)
+        })
+        XCTAssertTrue(store.setProgressEnabled(true))
+        let group = try XCTUnwrap(store.createGroup(named: "Work"))
+        let plan = try XCTUnwrap(store.createPlan(title: "Publish", workflow: ProgressConfiguration(markers: [ProgressMarker(label: "Draft")])))
+        var reminder = ReminderSettings()
+        reminder.isEnabled = true
+        XCTAssertTrue(store.add(title: "Review", description: "Notes", groupID: group.id, reminder: reminder, progressMarkerID: doing.id))
+        let original = try XCTUnwrap(store.standaloneTasks.first)
+        let originalBytes = try Data(contentsOf: url)
+        let choice = try XCTUnwrap(store.planTransfer(for: original.id, to: plan.id))
+        let stage = try XCTUnwrap(choice.stageOption)
+        XCTAssertEqual(stage.label, "In progress")
+        XCTAssertEqual(store.standaloneTasks, [original])
+        XCTAssertEqual(try Data(contentsOf: url), originalBytes)
+        refuseWrite = true
+        XCTAssertFalse(store.moveTask(toPlan: choice, keepingStage: true))
+        XCTAssertEqual(store.standaloneTasks, [original])
+        XCTAssertEqual(store.plan(for: plan.id), plan)
+        XCTAssertEqual(try Data(contentsOf: url), originalBytes)
+        refuseWrite = false
+        XCTAssertTrue(store.moveTask(toPlan: choice, keepingStage: true))
+        let reopened = TaskStore(storageURL: url, notifications: nil)
+        XCTAssertEqual(reopened.plan(for: plan.id)?.workflow, stage.workflow)
+        let moved = try XCTUnwrap(reopened.planTasks(for: plan.id).first)
+        XCTAssertEqual(moved.id, original.id)
+        XCTAssertEqual(moved.description, original.description)
+        XCTAssertEqual(moved.reminder, original.reminder)
+        XCTAssertEqual(moved.progressMarkerID, stage.markerID)
+        XCTAssertNil(moved.groupID)
+    }
+
+    func testTransferCanUsePlanWorkflowWithoutAddingAnUnmatchedStage() throws {
+        let plan = TaskPlan(title: "Publish", workflow: ProgressConfiguration(isEnabled: true, markers: [ProgressMarker(label: "Draft")]))
+        let task = TaskItem(title: "Review", progressMarkerID: doing.id)
+        var data = PlanningData(tasks: [task], groups: [], progressConfiguration: ProgressConfiguration(isEnabled: true))
+        data.plans = [plan]
+        let store = TaskStore(sampleData: data)
+        let choice = try XCTUnwrap(store.planTransfer(for: task.id, to: plan.id))
+        XCTAssertNotNil(choice.stageOption)
+        XCTAssertTrue(store.moveTask(toPlan: choice))
+        XCTAssertEqual(store.plan(for: plan.id), plan)
+        XCTAssertEqual(store.planTasks(for: plan.id).first?.progressMarkerID, plan.workflow.markers[0].id)
+    }
 }

@@ -15,6 +15,10 @@ struct TaskListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedPlan: TaskPlan?
     @State private var createdPlan: TaskPlan?
+    @State private var taskChoosingPlan: TaskItem?
+    @State private var chosenPlanTransfer: PlanTaskTransfer?
+    @State private var transferNeedingChoice: PlanTaskTransfer?
+    @State private var confirmingPlanTransfer = false
     @State private var taskToEdit: TaskItem?
     @State private var taskPendingDeletion: TaskItem?
     @State private var editorDeletion: TaskItem?
@@ -25,6 +29,7 @@ struct TaskListView: View {
     @State private var draggedTaskID: UUID?
     @State private var dragGroupID: UUID?
     @State private var pendingDrop: PendingTaskDrop?
+    @State private var pendingPlanID: UUID?
     @State private var dragPreviewFrame: CGRect?
     // Only the lifted preview observes continuous movement, not the lazy list.
     @State private var dragPosition = TaskDragPosition()
@@ -64,12 +69,14 @@ struct TaskListView: View {
         .onPreferenceChange(TaskListOriginPreferenceKey.self) { taskFrames.origin = $0 }
         .onPreferenceChange(TaskFramePreferenceKey.self) { taskFrames.rows = $0 }
         .onPreferenceChange(ProgressFramePreferenceKey.self) { taskFrames.dropZones = $0 }
+        .onPreferenceChange(PlanDropFramePreferenceKey.self) { taskFrames.plans = $0 }
         .sensoryFeedback(.selection, trigger: reorderFeedback) { _, _ in preferences.hapticFeedback }
         .onChange(of: tab) { _, _ in
             cancelDragging()
             taskShowingDeleteID = nil
             taskFrames.rows = [:]
             taskFrames.dropZones = [:]
+            taskFrames.plans = [:]
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { cancelDragging() }
@@ -82,6 +89,48 @@ struct TaskListView: View {
         }
         .sheet(item: $selectedPlan) { selectedPlan in
             ActivePlanDetail(planID: selectedPlan.id)
+        }
+        .sheet(item: $taskChoosingPlan, onDismiss: {
+            if let chosenPlanTransfer {
+                self.chosenPlanTransfer = nil
+                offerPlanTransfer(chosenPlanTransfer)
+            }
+        }) { task in
+            NavigationStack {
+                List(taskStore.plans) { plan in
+                    Button(plan.title) {
+                        chosenPlanTransfer = taskStore.planTransfer(for: task.id, to: plan.id)
+                        taskChoosingPlan = nil
+                    }
+                }
+                .navigationTitle("Move to Plan")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { taskChoosingPlan = nil } }
+                }
+            }
+            .modifier(ReminderPresentation())
+        }
+        .confirmationDialog("Move task to \(transferNeedingChoice?.plan.title ?? "plan")?", isPresented: $confirmingPlanTransfer,
+                            titleVisibility: .visible, presenting: transferNeedingChoice) { transfer in
+            if let option = transfer.stageOption {
+                Button(transfer.plan.workflow.isEnabled ? "Add \(option.label) to workflow" : "Enable workflow and keep \(option.label)") {
+                    taskStore.moveTask(toPlan: transfer, keepingStage: true)
+                }
+            }
+            Button(transfer.plan.workflow.isEnabled ? "Use plan workflow" : "Move without workflow") {
+                taskStore.moveTask(toPlan: transfer)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { transfer in
+            if transfer.plan.workflow.isEnabled, let option = transfer.stageOption {
+                Text("This plan has no “\(option.label)” stage. Add it or start at “\(transfer.plan.workflow.markers[0].label)”.")
+            } else {
+                Text("Enable the plan’s workflow to keep this task’s current stage visible.")
+            }
+        }
+        .onChange(of: confirmingPlanTransfer) { _, confirming in
+            if !confirming { transferNeedingChoice = nil }
         }
         .sheet(isPresented: $isAddingTask, onDismiss: {
             if let createdPlan {
@@ -205,11 +254,19 @@ struct TaskListView: View {
             }
             .frame(minHeight: 44)
             .padding(12)
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            .background(pendingPlanID == plan.id ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("plan.row.\(plan.title)")
+        .background {
+            if !taskStore.standaloneTasks.isEmpty {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: PlanDropFramePreferenceKey.self, value: [plan.id: proxy.frame(in: .global)])
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -358,6 +415,7 @@ struct TaskListView: View {
                 onTaskTap: { taskShowingDeleteID = nil; taskToEdit = task },
                 onLongPress: { taskToEdit = task },
                 onConfigure: { taskToEdit = task },
+                onMoveToPlan: isActiveOverview && !taskStore.plans.isEmpty ? { taskChoosingPlan = task } : nil,
                 onCopy: task.isCompleted ? { copyDraft = task.newTaskDraft(in: taskStore.groups) } : nil, onArchive: task.isCompleted ? {
                     let archived = taskStore.archive(taskID: task.id)
                     if archived { taskShowingDeleteID = nil }
@@ -369,8 +427,8 @@ struct TaskListView: View {
                     guard draggedTaskID == task.id else { return }
                     dragPosition.translation = translation
                     updateTaskOrder(for: location, source: task)
-                }, onDragEnded: {
-                    if draggedTaskID == task.id { endDragging() }
+                }, onDragEnded: { location in
+                    if draggedTaskID == task.id { endDragging(at: location) }
                 }, onDragCancelled: {
                     if draggedTaskID == task.id { cancelDragging() }
                 })
@@ -397,7 +455,7 @@ struct TaskListView: View {
 
     @ViewBuilder private var dragPreview: some View {
         if let draggedTaskID, let task = taskStore.activeTasks(in: dragGroupID).first(where: { $0.id == draggedTaskID }), let dragPreviewFrame {
-            TaskRow(task: previewTask(task), isDeleteVisible: false, onComplete: {}, onTaskTap: {}, onLongPress: {}, onConfigure: {}, onCopy: nil, onArchive: nil, onDelete: {}, onDragChanged: { _, _ in }, onDragEnded: { }, onDragCancelled: {})
+            TaskRow(task: previewTask(task), isDeleteVisible: false, onComplete: {}, onTaskTap: {}, onLongPress: {}, onConfigure: {}, onCopy: nil, onArchive: nil, onDelete: {}, onDragChanged: { _, _ in }, onDragEnded: { _ in }, onDragCancelled: {})
                 .frame(width: dragPreviewFrame.width).scaleEffect(1.035).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                 .modifier(TaskDragPreviewPosition(position: dragPosition, frame: dragPreviewFrame, frames: taskFrames))
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -417,6 +475,15 @@ struct TaskListView: View {
 
     private func updateTaskOrder(for location: CGPoint, source current: TaskItem) {
         guard let draggedTaskID, current.id == draggedTaskID else { return }
+        let targetPlanID = taskFrames.planTarget(at: location)
+        if targetPlanID != pendingPlanID {
+            pendingPlanID = targetPlanID
+            if targetPlanID != nil {
+                pendingDrop = nil
+                reorderFeedback += 1
+            }
+        }
+        if targetPlanID != nil { return }
         let currentMarker = taskStore.progressConfiguration.isEnabled ? taskStore.progressMarker(for: current).id : nil
         if let target = taskFrames.dropTarget(at: location) {
             let markerID = target.markerID ?? currentMarker
@@ -481,7 +548,14 @@ struct TaskListView: View {
         return preview
     }
 
-    private func endDragging() {
+    private func endDragging(at location: CGPoint) {
+        if let draggedTaskID, let planID = taskFrames.planTarget(at: location) {
+            cancelDragging()
+            if let transfer = taskStore.planTransfer(for: draggedTaskID, to: planID) {
+                offerPlanTransfer(transfer)
+            }
+            return
+        }
         if let draggedTaskID, let drop = pendingDrop {
             let moved = taskStore.move(taskID: draggedTaskID, toGroup: drop.groupID, progressMarkerID: drop.markerID,
                                        before: drop.beforeID, persist: false)
@@ -489,6 +563,15 @@ struct TaskListView: View {
         }
         if hasPendingReorder { taskStore.persistTaskOrder() }
         clearDragging()
+    }
+
+    private func offerPlanTransfer(_ transfer: PlanTaskTransfer) {
+        if transfer.stageOption == nil {
+            taskStore.moveTask(toPlan: transfer)
+        } else {
+            transferNeedingChoice = transfer
+            confirmingPlanTransfer = true
+        }
     }
 
     private func cancelDragging() {
@@ -499,7 +582,14 @@ struct TaskListView: View {
     }
 
     private func clearDragging() {
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) { draggedTaskID = nil; dragGroupID = nil; pendingDrop = nil; dragPreviewFrame = nil; dragPosition.translation = .zero }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+            draggedTaskID = nil
+            dragGroupID = nil
+            pendingDrop = nil
+            pendingPlanID = nil
+            dragPreviewFrame = nil
+            dragPosition.translation = .zero
+        }
         hasPendingReorder = false
     }
 
@@ -597,8 +687,14 @@ enum TaskCardMetrics {
 private final class TaskFrameCache {
     var origin: CGPoint = .zero
     var rows: [UUID: TaskRowGeometry] = [:]
+    var plans: [UUID: CGRect] = [:]
     struct DropZone { let groupID: UUID?; let markerID: UUID?; let frame: CGRect }
     var dropZones: [ProgressDropTarget: CGRect] = [:]
+
+    func planTarget(at point: CGPoint) -> UUID? {
+        guard point.y >= origin.y else { return nil }
+        return plans.first { $0.value.contains(point) }?.key
+    }
 
     /// Expanded header regions can touch; choose the nearest heading deterministically.
     func dropTarget(at point: CGPoint) -> DropZone? {
@@ -612,6 +708,13 @@ private final class TaskFrameCache {
             } else { nearest = zone }
         }
         return nearest
+    }
+}
+
+private struct PlanDropFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
@@ -655,11 +758,12 @@ private struct TaskRow: View {
     let onTaskTap: () -> Void
     let onLongPress: () -> Void
     let onConfigure: () -> Void
+    var onMoveToPlan: (() -> Void)? = nil
     let onCopy: (() -> Void)?
     let onArchive: (() -> Bool)?
     let onDelete: () -> Void
     let onDragChanged: (CGPoint, CGSize) -> Void
-    let onDragEnded: () -> Void
+    let onDragEnded: (CGPoint) -> Void
     let onDragCancelled: () -> Void
     @EnvironmentObject private var taskStore: TaskStore
     @Environment(\.scenePhase) private var scenePhase
@@ -713,6 +817,7 @@ private struct TaskRow: View {
             .accessibilityAction(named: "Task details", onLongPress)
             .accessibilityActions {
                 if !task.isCompleted { moveCommands }
+                if let onMoveToPlan { Button("Move to plan", action: onMoveToPlan) }
                 if let onCopy { Button("Copy", action: onCopy) }
                 if let onArchive { Button("Archive") { _ = onArchive() } }
                 Button("Delete", role: .destructive, action: onDelete)
@@ -730,6 +835,7 @@ private struct TaskRow: View {
                 if !task.isCompleted {
                     moveCommands
                 }
+                if let onMoveToPlan { Button("Move to plan", systemImage: "folder", action: onMoveToPlan) }
                 if let onCopy { Button("Copy", systemImage: "doc.on.doc", action: onCopy) }
                 if let onArchive { Button("Archive", systemImage: "archivebox") { _ = onArchive() } }
                 Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
@@ -790,7 +896,7 @@ private struct TaskPressSurface: UIViewRepresentable {
     let onTap: () -> Void
     let onHold: () -> Void
     let onMove: (CGPoint, CGSize) -> Void
-    let onEnd: () -> Void
+    let onEnd: (CGPoint) -> Void
     let onCancel: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -846,7 +952,7 @@ private struct TaskPressSurface: UIViewRepresentable {
                 guard origin != nil else { return }
                 origin = nil
                 if !surface.enabled { surface.onCancel() }
-                else if moving { surface.onEnd() }
+                else if moving { surface.onEnd(location) }
                 else { surface.onHold() }
                 moving = false
             case .cancelled, .failed:

@@ -354,4 +354,80 @@ extension TaskUsabilityUITests {
         app.buttons["Discard Changes"].tap()
         XCTAssertTrue(app.buttons["task.emptyActive"].waitForExistence(timeout: 3))
     }
+
+    func testDraggingStandaloneTaskOntoAPlanMovesItWithoutPrompting() {
+        launchEmptyActive()
+        createPublicationPlan()
+        openNewTask(title: "Draft")
+        app.buttons["task.save"].tap()
+        let task = app.buttons["Task details: Draft"]
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+        let plan = app.buttons["plan.row.Publication"]
+        XCTAssertTrue(plan.isHittable)
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.55, thenDragTo: plan.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        XCTAssertTrue(plan.staticTexts["0 of 1 tasks complete"].waitForExistence(timeout: 4))
+        XCTAssertFalse(task.exists)
+        plan.tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["To do"].exists)
+    }
+
+    func testMovingAdvancedTaskCanEnableWorkflowInThePlan() {
+        launchEmptyActive()
+        createPublicationPlan(workflowEnabled: false)
+        app.buttons["tab.settings"].tap()
+        let progress = app.switches["settings.taskProgress"]
+        let settings = app.scrollViews["settings.scroll"]
+        for _ in 0..<4 where !progress.isHittable {
+            let start = settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let end = settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        progress.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(progress.value as? String, "1")
+        if app.buttons["navigation.expand"].exists { app.buttons["navigation.expand"].tap() }
+        app.buttons["tab.active"].tap()
+        openNewTask(title: "Draft")
+        let slider = app.sliders["task.progressSlider"]
+        for _ in 0..<2 where !slider.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        slider.adjust(toNormalizedSliderPosition: 1)
+        app.buttons["task.save"].tap()
+        let task = app.buttons["Task details: Draft"]
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+        app.buttons["Actions for Draft"].tap()
+        app.buttons["Move to plan"].tap()
+        XCTAssertTrue(app.navigationBars["Move to Plan"].waitForExistence(timeout: 3))
+        app.buttons["Publication"].tap()
+        let enable = app.buttons["Enable workflow and keep In progress"]
+        XCTAssertTrue(enable.waitForExistence(timeout: 4))
+        enable.tap()
+        let plan = app.buttons["plan.row.Publication"]
+        XCTAssertTrue(plan.staticTexts["0 of 1 tasks complete"].waitForExistence(timeout: 4))
+        plan.tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["In progress"].exists)
+    }
+
+    private func createPublicationPlan(workflowEnabled: Bool = true) {
+        app.buttons["task.add"].tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
+        app.buttons["Plan"].tap()
+        let title = app.textFields["plan.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        title.tap()
+        title.typeText("Publication")
+        app.keyboards.buttons["Done"].tap()
+        if !workflowEnabled {
+            let workflow = app.switches["plan.workflowEnabled"]
+            for _ in 0..<2 where !workflow.isHittable { app.collectionViews.firstMatch.swipeUp() }
+            workflow.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            XCTAssertEqual(workflow.value as? String, "0")
+        }
+        app.navigationBars["New Plan"].buttons["plan.save"].tap()
+        let detail = app.navigationBars["Publication"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        detail.buttons["Done"].tap()
+        assertDisappears(detail)
+    }
 }

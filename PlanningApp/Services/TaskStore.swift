@@ -501,12 +501,66 @@ final class TaskStore: ObservableObject {
         }
         let validIDs = Set(workflow.markers.map(\.id))
         let updatedTasks = savedData.tasks.map { task in
-            guard task.planID == id, let marker = task.progressMarkerID, !validIDs.contains(marker) else { return task }
+            guard task.planID == id else { return task }
             var task = task
-            task.progressMarkerID = workflow.markers[0].id
+            let marker = task.progressMarkerID ?? previous.markers[0].id
+            task.progressMarkerID = validIDs.contains(marker) ? marker : workflow.markers[0].id
             return task
         }
         return commit(updatedTasks, groups: groups, plans: updatedPlans)
+    }
+
+    func planTransfer(for taskID: UUID, to planID: UUID) -> PlanTaskTransfer? {
+        guard let plan = plan(for: planID),
+              let task = savedData.tasks.first(where: { $0.id == taskID }),
+              task.planID == nil, !task.isCompleted, !task.isArchived else { return nil }
+        let first = plan.workflow.markers[0].id
+        let source = progressMarker(for: task)
+        guard progressConfiguration.isEnabled, source.id != progressConfiguration.markers[0].id else {
+            return PlanTaskTransfer(task: task, sourceWorkflow: progressConfiguration, plan: plan, markerID: first, stageOption: nil)
+        }
+        let name = ProgressConfiguration.nameKey(source.label)
+        let match = plan.workflow.markers.first { ProgressConfiguration.nameKey($0.label) == name }
+        if plan.workflow.isEnabled, let match {
+            return PlanTaskTransfer(task: task, sourceWorkflow: progressConfiguration, plan: plan, markerID: match.id, stageOption: nil)
+        }
+
+        var workflow = plan.workflow
+        workflow.isEnabled = true
+        let marker = match ?? ProgressMarker(label: source.label)
+        if match == nil { workflow.markers.append(marker) }
+        let option = PlanTaskTransfer.StageOption(label: marker.label, markerID: marker.id, workflow: workflow)
+        return PlanTaskTransfer(task: task, sourceWorkflow: progressConfiguration, plan: plan, markerID: match?.id ?? first, stageOption: option)
+    }
+
+    @discardableResult
+    func moveTask(toPlan transfer: PlanTaskTransfer, keepingStage: Bool = false) -> Bool {
+        guard progressConfiguration == transfer.sourceWorkflow, plan(for: transfer.plan.id) == transfer.plan,
+              let source = savedData.tasks.firstIndex(where: { $0.id == transfer.task.id }),
+              savedData.tasks[source] == transfer.task else { return false }
+        let option = keepingStage ? transfer.stageOption : nil
+        var candidate = savedData.tasks
+        var task = candidate.remove(at: source)
+        task.groupID = nil
+        task.planID = transfer.plan.id
+        task.progressMarkerID = option?.markerID ?? transfer.markerID
+        if let last = candidate.lastIndex(where: { $0.planID == task.planID && !$0.isCompleted }) {
+            candidate.insert(task, at: last + 1)
+        } else {
+            candidate.insert(task, at: source)
+        }
+        var updatedPlans: [TaskPlan]?
+        if let option {
+            updatedPlans = plans.map { plan in
+                guard plan.id == transfer.plan.id else { return plan }
+                var plan = plan
+                plan.workflow = option.workflow
+                return plan
+            }
+        }
+        guard commit(candidate, groups: groups, plans: updatedPlans) else { return false }
+        feedbackMessage = "Moved to plan"
+        return true
     }
 
     func createGroup(named name: String) -> TaskGroup? {

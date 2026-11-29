@@ -25,6 +25,20 @@ struct TaskPlan: Codable, Identifiable, Equatable {
     }
 }
 
+struct PlanTaskTransfer {
+    struct StageOption {
+        let label: String
+        let markerID: UUID
+        let workflow: ProgressConfiguration
+    }
+
+    let task: TaskItem
+    let sourceWorkflow: ProgressConfiguration
+    let plan: TaskPlan
+    let markerID: UUID
+    let stageOption: StageOption?
+}
+
 /// A Gregorian calendar day that stays the same when the device changes time zones.
 struct TaskDueDate: Codable, Equatable {
     let year: Int

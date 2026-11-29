@@ -162,3 +162,11 @@ A Release simulator probe read 10,000 active members of one plan using the same 
 | 100 stages | 48.01 ms | 6.90 ms | 47.05 ms | 6.91 ms |
 
 The probe measures store lookups. On an older supported iPhone, compare scrolling the same populated Active and Completed lists with progress enabled, once with Low Power Mode off and once with it on. Check the headers and blank-space creation on a short list, and repeat the scroll check with a larger text size.
+
+## 0.7 dragging tasks into plans
+
+Plan rows report drop frames while standalone tasks can be dragged. The gesture checks those frames before ordinary task targets and publishes a highlight only when the destination changes. The stage lookup and atomic save run on release. Cancelling restores the last saved task order.
+
+An optimized Mac probe compared 640,000 lookups per pass using the same pointer path and four ordinary drop frames. Median time across seven passes rose from approximately 84 to 104 ns per lookup with no plan frames and from 81 to 131 ns with six plan frames. The probe exercises rectangle hit testing independent of SwiftUI layout.
+
+On the iPhone 17 Pro simulator, the same Debug fixture averaged 133.60 ms before and 131.62 ms after for five cold task presentation reads with progress off. The warm loop for 100 completed-plan section reads averaged 0.061 ms before and 0.040 ms after. Verify the transfer gesture on a physical iPhone with Low Power Mode off and on. Use the same Active list for both passes and confirm the plan highlight and drop behavior.
