@@ -311,9 +311,9 @@ Earlier passing unit/build evidence remains at `/tmp/planning-062-release-unit.x
 
 ## 0.6.3 — Adaptive controls and task usability
 
-November 28, 2026 · Version 0.6.3, build 17
+November 28–29, 2026 · Version 0.6.3, build 17 · [PR #12](https://github.com/paul-pilipczuk/PlanningApp/pull/12)
 
-The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior. This patch applies its recommendations and uses the iPhone’s global Liquid Glass treatment on navigation, Add, keyboard dismissal and the floating status message. Task cards retain their content background. Regular glass is available on iOS 26. Reduce Transparency and Increase Contrast request solid surfaces, and earlier systems use regular material. [Apple’s Liquid Glass settings](https://support.apple.com/guide/iphone/iphd6804774e/ios) · [Apple’s SwiftUI material guidance](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior. This patch applies its recommendations and uses the iPhone’s global Liquid Glass treatment on navigation, Add, keyboard dismissal and the floating status message. Task cards retain their content background. Regular glass is available on iOS 26. Reduce Transparency and Increase Contrast request solid surfaces, and earlier systems use a thick system material over a semantic background. [Apple’s Liquid Glass settings](https://support.apple.com/guide/iphone/iphd6804774e/ios) · [Apple’s SwiftUI material guidance](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
 
 ### Behavior
 
@@ -323,6 +323,20 @@ The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior.
 - Large-text task titles use the full row width. Task cards display a named stage, and the revealed Active Delete action has a 44-point minimum label height.
 - Denied permission and other scheduling errors keep the saved task and expose recovery actions. Notification taps open the referenced task after any open editor closes.
 - An original checklist icon identifies Planning on the Home Screen and in notifications.
+
+### Validation
+
+| Check | Result |
+| --- | --- |
+| iPhone 17 Pro, iOS 26.5 | 81 unit tests passed. All 46 UI scenarios passed across the full run and focused reruns. |
+| iPhone SE (3rd generation), iOS 17.2 | 81 unit tests passed. All 26 selected UI scenarios passed across the initial run and focused reruns. |
+| Release build, iPhone device SDK | Built with signing disabled. |
+
+The initial runs included simulator event timeouts. On the SE, a scrolled task test needed to bring its target into view. A separate large-text failure reproduced at the lower edge of an empty stage. The system large-content viewer and the task recognizer both observe long presses. Allowing simultaneous long presses restored that drop while the quick swipe, deliberate reorder, horizontal actions and tab restoration continued to pass on both runtimes. The one-position move also preserves legacy group and stage references in General.
+
+On the SE, the empty Description field exposed its label. In the long Completed fixture, the contrast audit still flagged light tab captions and row text underneath the floating bar. With just three completed tasks, the row warnings disappeared while the three unselected Light captions still triggered warnings. Sampling the 5th and 95th percentile relative luminances inside each caption gave ratios of 12.6–17.9:1 in Light and 9.8–15.3:1 in Dark. These measurements describe these captures only.
+
+The matched Debug scroll check used the same iPhone 17 Pro simulator, bundled sample list, swipe and navigation expansion over three measured launches per build. Mean elapsed time went from 3.164 s on 0.6.2 to 3.588 s on 0.6.3. Mean app CPU time rose from 3.462 s to 3.852 s. Patch elapsed samples ranged from 2.602 s to 4.082 s. The workflow includes UI automation and system animations. The separate cold-collection and repeated-read benchmarks also passed on both runtimes.
 
 ### Phone checks
 
