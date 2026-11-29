@@ -11,7 +11,6 @@ struct PlanningRootView: View {
     @State private var selectedTab: PlanningTab = .active
     @StateObject private var navigation = FloatingNavigationController()
     @State private var isAddingTask = false
-    @State private var isAddingPlan = false
     @State private var feedbackSequence: UInt64 = 0
     @State private var hasInitializedScroll = false
 
@@ -20,7 +19,7 @@ struct PlanningRootView: View {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     PlanningPageHeader(tab: selectedTab, isCompact: navigation.isHeaderCompact,
-                                       onAdd: { isAddingTask = true }, onAddPlan: { isAddingPlan = true })
+                                       onAdd: { isAddingTask = true })
                     .disabled(taskStore.hasLoadFailure)
                     .onTapGesture {
                         if selectedTab == .active && taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty && !taskStore.hasLoadFailure {
@@ -84,9 +83,6 @@ struct PlanningRootView: View {
         }
         .onChange(of: taskStore.hasLoadFailure) { _, failed in
             if !failed { openReminderIfReady() }
-        }
-        .sheet(isPresented: $isAddingPlan) {
-            NewPlanEditor()
         }
         .onChange(of: reminders.readyTaskID, initial: true) { _, _ in openReminderIfReady() }
         .onChange(of: preferences.keepNavigationExpanded) { _, _ in navigation.expand() }
@@ -193,13 +189,11 @@ private struct PlanningPageHeader: View {
     let tab: PlanningTab
     let isCompact: Bool
     let onAdd: () -> Void
-    let onAddPlan: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .largeTitle) private var expandedHeight = 52
     @ScaledMetric(relativeTo: .headline) private var compactHeight = 44
+    private let addButtonInset: CGFloat = 50
 
     var body: some View {
         ZStack(alignment: isCompact ? .center : .leading) {
@@ -209,41 +203,27 @@ private struct PlanningPageHeader: View {
                 title.font(.largeTitle.bold()).transition(.opacity)
             }
         }
-        .padding(.leading, isCompact && tab == .active ? 96 : 0)
-        .padding(.trailing, tab == .active ? 96 : 0)
+        .padding(.leading, isCompact && tab == .active ? addButtonInset : 0)
+        .padding(.trailing, tab == .active ? addButtonInset : 0)
         .frame(maxWidth: .infinity, minHeight: isCompact ? compactHeight : expandedHeight,
                alignment: isCompact ? .center : .leading)
         .overlay(alignment: .trailing) {
             if tab == .active {
-                HStack(spacing: 6) {
-                    addButton("New plan", icon: "folder.badge.plus", id: "plan.add", action: onAddPlan)
-                    addButton("Add task", icon: "plus", id: "task.add", action: onAdd)
+                Button(action: onAdd) {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
+                .accessibilityLabel("Add task or plan")
+                .accessibilityIdentifier("task.add")
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .background {
-            if isCompact && tab != .settings && !reduceTransparency && contrast != .increased {
-                Rectangle().fill(.regularMaterial)
-            } else {
-                Color(uiColor: tab == .settings ? .systemGroupedBackground : .systemBackground)
-            }
-        }
         .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.22), value: isCompact)
-    }
-
-    private func addButton(_ label: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.title2.weight(.medium))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
     }
 
     private var title: some View {

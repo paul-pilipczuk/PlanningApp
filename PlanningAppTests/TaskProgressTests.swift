@@ -624,6 +624,34 @@ extension TaskProgressTests {
 }
 
 extension TaskProgressTests {
+    func testProgressBarUsesThePlansStageOrderAndCompletion() throws {
+        let pitch = ProgressMarker(label: "Pitch")
+        let draft = ProgressMarker(label: "Draft")
+        let publish = ProgressMarker(label: "Publish")
+        let plan = TaskPlan(title: "Article", workflow: ProgressConfiguration(isEnabled: true, markers: [pitch, draft, publish]))
+        var member = TaskItem(title: "Article draft", progressMarkerID: publish.id, planID: plan.id)
+        var data = PlanningData(tasks: [member], groups: [])
+        data.plans = [plan]
+        let store = TaskStore(sampleData: data)
+
+        XCTAssertEqual(store.progressPresentation(for: member).label, "Publish")
+        XCTAssertEqual(store.progressPresentation(for: member).fraction, 2.0 / 3.0, accuracy: 0.001)
+        let standalone = TaskItem(title: "Errand", progressMarkerID: doing.id)
+        XCTAssertEqual(store.progressPresentation(for: standalone).label, "In progress")
+        XCTAssertEqual(store.progressPresentation(for: standalone).fraction, 0.5)
+        var workflow = plan.workflow
+        workflow.markers = [publish, pitch, draft]
+        XCTAssertTrue(store.updatePlanWorkflow(planID: plan.id, workflow: workflow))
+        XCTAssertEqual(store.progressPresentation(for: member).fraction, 0)
+        store.releasePresentationCaches()
+        member.progressMarkerID = UUID()
+        XCTAssertEqual(store.progressPresentation(for: member).label, "Publish")
+        XCTAssertEqual(store.progressPresentation(for: member).fraction, 0)
+        member.isCompleted = true
+        XCTAssertEqual(store.progressPresentation(for: member).label, "Completed")
+        XCTAssertEqual(store.progressPresentation(for: member).fraction, 1)
+    }
+
     func testPlansKeepMembershipWorkflowAndProgressAcrossReload() throws {
         let url = temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

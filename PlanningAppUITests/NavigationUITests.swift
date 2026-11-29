@@ -242,11 +242,11 @@ final class NavigationUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()
         for appearance in ["light", "dark"] {
+            var compactHeight: CGFloat?
             app.buttons["tab.settings"].tap()
             app.buttons["appearance.\(appearance)"].tap()
-            app.buttons["tab.active"].tap()
-            for tab in ["active", "completed", "archived", "settings"] {
-                if tab != "active" { app.buttons["tab.\(tab)"].tap() }
+            for tab in ["settings", "active", "completed", "archived"] {
+                if tab != "settings" { app.buttons["tab.\(tab)"].tap() }
                 let largeHeight = app.staticTexts["page.title"].frame.height
                 let listID = tab == "active" || tab == "completed" ? "taskList.\(tab)" : "\(tab).scroll"
                 let list = app.scrollViews[listID]
@@ -254,6 +254,11 @@ final class NavigationUITests: XCTestCase {
                 else { list.swipeUp() }
                 XCTAssertLessThan(app.staticTexts["page.title"].frame.height, largeHeight)
                 XCTAssertEqual(app.staticTexts["page.title"].frame.midX, app.frame.midX, accuracy: 2)
+                if let compactHeight {
+                    XCTAssertEqual(app.staticTexts["page.title"].frame.height, compactHeight, accuracy: 1)
+                } else {
+                    compactHeight = app.staticTexts["page.title"].frame.height
+                }
                 let screenshot = XCTAttachment(screenshot: app.screenshot())
                 screenshot.name = "Shared compact \(tab) header — \(appearance)"
                 screenshot.lifetime = .keepAlways
@@ -262,9 +267,6 @@ final class NavigationUITests: XCTestCase {
                 list.swipeDown(velocity: .fast)
                 XCTAssertTrue(app.buttons["tab.settings"].isHittable)
             }
-            // Return Settings to its top before selecting the next appearance.
-            app.scrollViews["settings.scroll"].swipeDown(velocity: .fast)
-            app.scrollViews["settings.scroll"].swipeDown(velocity: .fast)
         }
     }
 

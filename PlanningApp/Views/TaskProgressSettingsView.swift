@@ -164,7 +164,7 @@ private struct ProgressLabelEditor: View {
     }
 }
 
-/// This indicates an ordered label, not an estimate of work or time remaining.
+/// Shows the task's position in its workflow.
 struct TaskProgressIndicator: View {
     @ScaledMetric(relativeTo: .caption) private var minimumStageHeight = TaskCardMetrics.stageHeight
     let task: TaskItem
@@ -172,14 +172,20 @@ struct TaskProgressIndicator: View {
 
     var body: some View {
         let labels = taskStore.progressConfiguration(for: task).markers
-        let marker = taskStore.progressMarker(for: task)
-        Label(task.isCompleted ? "Completed" : marker.label, systemImage: task.isCompleted ? "checkmark" : "flag")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
+        let progress = taskStore.progressPresentation(for: task)
+        HStack(spacing: 12) {
+            ProgressView(value: progress.fraction)
+                .tint(.accentColor)
+                .frame(minWidth: 44)
+            Text(progress.label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .layoutPriority(1)
+        }
             .frame(minHeight: minimumStageHeight, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Progress for \(task.title)")
-            .accessibilityValue(task.isCompleted ? "Completed" : marker.label)
+            .accessibilityValue(progress.label)
             .accessibilityIdentifier("task.progress.\(task.id)")
             .accessibilityActions {
                 if !task.isCompleted {

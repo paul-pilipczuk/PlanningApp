@@ -149,3 +149,16 @@ The same Release build configuration and iPhone 17 Pro simulator running iOS 26.
 | 100 reads after warming the cache, mean of five XCTest iterations | 70.38 ms | 0.042 ms |
 
 Run `testRepeatedCompletedPlanSectionReadsPerformance` to repeat the warm measurement. Physical-device scrolling, VoiceOver navigation, and responsiveness with Low Power Mode off and on remain open checks.
+
+## 0.7 task-card progress bar
+
+Task cards cache stage positions for each saved plan and the standalone workflow. Task edits reuse those positions. Workflow changes invalidate the lookup, and a memory warning releases it. The card uses a native progress view and the Active blank-space target uses one viewport measurement per list layout.
+
+A Release simulator probe read 10,000 active members of one plan using the same iPhone 17 Pro and stage assignments in both builds. The earlier flag read only the stage label. The bar reads the label and fill fraction. Times are the median of seven passes.
+
+| Workflow size | Cold flag read | Cold bar read | Warm flag read | Warm bar read |
+| --- | ---: | ---: | ---: | ---: |
+| 2 stages | 3.99 ms | 6.93 ms | 3.93 ms | 6.73 ms |
+| 100 stages | 48.01 ms | 6.90 ms | 47.05 ms | 6.91 ms |
+
+The probe measures store lookups. On an older supported iPhone, compare scrolling the same populated Active and Completed lists with progress enabled, once with Low Power Mode off and once with it on. Check the headers and blank-space creation on a short list, and repeat the scroll check with a larger text size.

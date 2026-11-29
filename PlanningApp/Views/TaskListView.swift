@@ -36,10 +36,16 @@ struct TaskListView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if tab == .active && plan == nil && taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty {
-                emptyActiveCanvas
+            if isActiveOverview {
+                if taskStore.standaloneTasks.isEmpty && taskStore.plans.isEmpty {
+                    emptyActiveCanvas
+                } else {
+                    GeometryReader { viewport in
+                        taskScrollView(minimumHeight: viewport.size.height)
+                    }
+                }
             } else {
-                taskScrollView
+                taskScrollView(minimumHeight: 0)
             }
             dragPreview
         }
@@ -48,7 +54,7 @@ struct TaskListView: View {
         // Keep touch locations and measured frames in one space. Resolve only
         // preview placement locally, avoiding iOS 17 lazy named-space offsets.
         .background {
-            if tab == .active && plan == nil {
+            if isActiveOverview {
                 GeometryReader { proxy in
                     Color.clear.preference(key: TaskListOriginPreferenceKey.self, value: proxy.frame(in: .global).origin)
                 }
@@ -107,18 +113,20 @@ struct TaskListView: View {
 
     }
 
+    private var isActiveOverview: Bool { tab == .active && plan == nil }
+
     @ViewBuilder
-    private var taskScrollView: some View {
+    private func taskScrollView(minimumHeight: CGFloat) -> some View {
         if let onScrollOffset {
-            taskScrollContent.modifier(TaskScrollObserver { offset in
+            taskScrollContent(minimumHeight: minimumHeight).modifier(TaskScrollObserver { offset in
                 if draggedTaskID == nil { onScrollOffset(offset) }
             })
         } else {
-            taskScrollContent
+            taskScrollContent(minimumHeight: minimumHeight)
         }
     }
 
-    private var taskScrollContent: some View {
+    private func taskScrollContent(minimumHeight: CGFloat) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 if let plan {
@@ -151,15 +159,21 @@ struct TaskListView: View {
                 } else {
                     ForEach(taskStore.completedTasks) { task in taskRow(task) }
                 }
-                if tab == .active && plan == nil && !taskStore.standaloneTasks.isEmpty {
-                    Color.clear.frame(height: 140)
+                if isActiveOverview && !taskStore.standaloneTasks.isEmpty {
+                    Color.clear.frame(height: 140).accessibilityHidden(true)
+                }
+            }
+            .padding(16)
+            .padding(.bottom, plan == nil ? 92 : 0)
+            .frame(minHeight: minimumHeight, alignment: .top)
+            .background {
+                if isActiveOverview {
+                    Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { isAddingTask = true }
                         .accessibilityHidden(true)
                 }
             }
-            .padding(16)
-            .padding(.bottom, plan == nil ? 92 : 0)
             .background { if onScrollOffset != nil { TaskScrollContentReader() } }
             .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: taskStore.taskRevision)
         }
@@ -284,7 +298,7 @@ struct TaskListView: View {
         Button { isAddingTask = true } label: {
             VStack(spacing: 8) {
                 Text("Nothing active yet").font(.title2.bold()).foregroundStyle(.primary)
-                Text("Tap to add a task.")
+                Text("Tap to add a task or plan.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -294,9 +308,9 @@ struct TaskListView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Add task")
+        .accessibilityLabel("Add task or plan")
         .accessibilityValue("Nothing active yet")
-        .accessibilityHint("Opens a new task.")
+        .accessibilityHint("Opens the creation sheet.")
         .accessibilityIdentifier("task.emptyActive")
     }
 
@@ -312,7 +326,8 @@ struct TaskListView: View {
 
     private func editor(task: TaskItem?) -> TaskEditorView {
         let editorPlan = taskStore.plan(for: task?.planID) ?? plan
-        return TaskEditorView(task: task, plan: editorPlan, groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
+        return TaskEditorView(task: task, plan: editorPlan, allowsPlanCreation: task == nil && isActiveOverview,
+                              groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
             if let task { taskStore.update(taskID: task.id, title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID) }
             else { taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID, planID: editorPlan?.id) }
         }, onCreateGroup: { taskStore.createGroup(named: $0) }, onRequestDelete: task.map { savedTask in { editorDeletion = savedTask } }, onArchive: task.flatMap { savedTask in

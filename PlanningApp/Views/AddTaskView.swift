@@ -7,6 +7,7 @@ struct TaskEditorView: View {
     let task: TaskItem?
     let groups: [TaskGroup]
     let plan: TaskPlan?
+    let allowsPlanCreation: Bool
     let onSave: (String, String, UUID?, ReminderSettings, UUID?) -> Bool
     let onCreateGroup: (String) -> TaskGroup?
     let onRequestDelete: (() -> Void)?
@@ -14,6 +15,8 @@ struct TaskEditorView: View {
     let onRequestCopy: (() -> Void)?
 
     @State private var title: String
+    @State private var kind: CreationKind = .task
+    @State private var planTitle = ""
     @State private var description: String
     @State private var groupID: UUID?
     @State private var progressMarkerID: UUID?
@@ -27,12 +30,14 @@ struct TaskEditorView: View {
     @State private var isCreatingGroup = false
     @FocusState private var focusedField: Field?
 
-    private enum Field: Hashable { case title, description }
+    private enum CreationKind: Hashable { case task, plan }
+    private enum Field: Hashable { case title, description, planTitle }
     private enum GroupChoice: Hashable { case general, existing(UUID), create }
 
-    init(task: TaskItem? = nil, draft: TaskItem? = nil, plan: TaskPlan? = nil, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
+    init(task: TaskItem? = nil, draft: TaskItem? = nil, plan: TaskPlan? = nil, allowsPlanCreation: Bool = false, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
         self.task = task
         self.plan = plan
+        self.allowsPlanCreation = allowsPlanCreation
         self.groups = groups
         self.onSave = onSave
         self.onCreateGroup = onCreateGroup
@@ -52,99 +57,44 @@ struct TaskEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Task") {
-                    TextField("Title", text: $title)
+                if allowsPlanCreation {
+                    Picker("Create", selection: $kind) {
+                        Text("Task").tag(CreationKind.task)
+                        Text("Plan").tag(CreationKind.plan)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("creation.kind")
+                }
+                if kind == .plan {
+                    TextField("Title", text: $planTitle)
                         .textInputAutocapitalization(.sentences)
-                        .focused($focusedField, equals: .title)
+                        .focused($focusedField, equals: .planTitle)
                         .submitLabel(.done)
                         .onSubmit { focusedField = nil }
-                        .accessibilityIdentifier("task.title")
-                    if let plan {
-                        LabeledContent("Plan", value: plan.title)
-                    } else {
-                        Picker("Group", selection: groupChoice) {
-                            Text("General").tag(GroupChoice.general)
-                            ForEach(editorGroups) { group in
-                                Text(group.name).tag(GroupChoice.existing(group.id))
-                            }
-                            Divider()
-                            Label("New group", systemImage: "plus").tag(GroupChoice.create)
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("task.group")
-                    }
-                }
-                Section("Description") {
-                    TextEditor(text: $description).frame(minHeight: 90)
-                        .focused($focusedField, equals: .description)
-                        .accessibilityLabel("Description")
-                        .accessibilityIdentifier("task.description")
-                }
-                if workflow.isEnabled {
-                    Section {
-                        TaskProgressSlider(markerID: $progressMarkerID, labels: workflow.markers)
-                    } header: { Text("Progress") }
-                      footer: { Text("Progress labels don’t complete a task. Use its completion circle when it’s done.") }
-                }
-                Section("Notifications") {
-                    ReminderScheduleFields(reminder: $reminder)
-                    if let task, !task.isCompleted, task.reminder.isEnabled,
-                       reminder == task.reminder, title == task.title,
-                       let issue = taskStore.reminderIssues[task.id] ?? (permissionDenied ? .denied : nil) {
-                        ReminderIssueView(issue: issue, task: task)
-                    } else if task?.isCompleted != true && reminder.isEnabled && permissionDenied {
-                        Text("Notifications are off for Planning. Enable them in Settings, then save this task to apply its reminder.")
-                            .font(.footnote)
-                            .accessibilityIdentifier("reminder.saveHint")
-                        OpenNotificationSettingsButton()
-                    }
-                }
-                if task != nil {
-                    Section {
-                        if let onArchive {
-                            Button("Archive", systemImage: "archivebox") {
-                                if onArchive() { dismiss() }
-                            }
-                            .disabled(hasChanges)
-                        }
-                        if let onRequestCopy {
-                            Button("Copy", systemImage: "doc.on.doc") {
-                                onRequestCopy()
-                                dismiss()
-                            }
-                            .disabled(hasChanges)
-                        }
-                        Button("Delete", role: .destructive) {
-                            onRequestDelete?()
-                            dismiss()
-                        }
-                        .disabled(hasChanges)
-                    } footer: {
-                        if hasChanges { Text("Save or cancel your edits before copying, archiving, or removing this task.") }
-                    }
+                        .accessibilityIdentifier("plan.title")
+                } else {
+                    taskFields
                 }
                 if let error = taskStore.errorMessage {
                     Section { Text(error).foregroundStyle(.red) }
                 }
             }
+            .onChange(of: kind) { _, _ in focusedField = nil }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if focusedField != nil {
                     KeyboardDismissBar { focusedField = nil }
                 }
             }
-            .navigationTitle(task == nil ? "New Task" : "Task Details")
+            .navigationTitle(kind == .plan ? "New Plan" : (task == nil ? "New Task" : "Task Details"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { if hasChanges { confirmingDiscard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(task == nil ? "Add" : "Save") {
-                        let progressID = workflow.isEnabled ? resolvedProgressMarkerID : nil
-                        if onSave(title, description, groupID, reminder, progressID) { dismiss() }
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("task.save")
+                    Button(task == nil ? "Add" : "Save", action: save)
+                        .disabled((kind == .plan ? planTitle : title).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier(kind == .plan ? "plan.save" : "task.save")
                 }
             }
             .navigationDestination(isPresented: $isCreatingGroup) {
@@ -174,6 +124,90 @@ struct TaskEditorView: View {
         }
     }
 
+    @ViewBuilder
+    private var taskFields: some View {
+        Section("Task") {
+            TextField("Title", text: $title)
+                .textInputAutocapitalization(.sentences)
+                .focused($focusedField, equals: .title)
+                .submitLabel(.done)
+                .onSubmit { focusedField = nil }
+                .accessibilityIdentifier("task.title")
+            if let plan {
+                LabeledContent("Plan", value: plan.title)
+            } else {
+                Picker("Group", selection: groupChoice) {
+                    Text("General").tag(GroupChoice.general)
+                    ForEach(editorGroups) { group in
+                        Text(group.name).tag(GroupChoice.existing(group.id))
+                    }
+                    Divider()
+                    Label("New group", systemImage: "plus").tag(GroupChoice.create)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("task.group")
+            }
+        }
+        Section("Description") {
+            TextEditor(text: $description).frame(minHeight: 90)
+                .focused($focusedField, equals: .description)
+                .accessibilityLabel("Description")
+                .accessibilityIdentifier("task.description")
+        }
+        if workflow.isEnabled {
+            Section {
+                TaskProgressSlider(markerID: $progressMarkerID, labels: workflow.markers)
+            } header: { Text("Progress") }
+              footer: { Text("Progress labels don’t complete a task. Use its completion circle when it’s done.") }
+        }
+        Section("Notifications") {
+            ReminderScheduleFields(reminder: $reminder)
+            if let task, !task.isCompleted, task.reminder.isEnabled,
+               reminder == task.reminder, title == task.title,
+               let issue = taskStore.reminderIssues[task.id] ?? (permissionDenied ? .denied : nil) {
+                ReminderIssueView(issue: issue, task: task)
+            } else if task?.isCompleted != true && reminder.isEnabled && permissionDenied {
+                Text("Notifications are off for Planning. Enable them in Settings, then save this task to apply its reminder.")
+                    .font(.footnote)
+                    .accessibilityIdentifier("reminder.saveHint")
+                OpenNotificationSettingsButton()
+            }
+        }
+        if task != nil {
+            Section {
+                if let onArchive {
+                    Button("Archive", systemImage: "archivebox") {
+                        if onArchive() { dismiss() }
+                    }
+                    .disabled(hasChanges)
+                }
+                if let onRequestCopy {
+                    Button("Copy", systemImage: "doc.on.doc") {
+                        onRequestCopy()
+                        dismiss()
+                    }
+                    .disabled(hasChanges)
+                }
+                Button("Delete", role: .destructive) {
+                    onRequestDelete?()
+                    dismiss()
+                }
+                .disabled(hasChanges)
+            } footer: {
+                if hasChanges { Text("Save or cancel your edits before copying, archiving, or removing this task.") }
+            }
+        }
+    }
+
+    private func save() {
+        if kind == .plan {
+            if taskStore.createPlan(title: planTitle) != nil { dismiss() }
+        } else {
+            let progressID = workflow.isEnabled ? resolvedProgressMarkerID : nil
+            if onSave(title, description, groupID, reminder, progressID) { dismiss() }
+        }
+    }
+
     private var groupChoice: Binding<GroupChoice> {
         Binding(get: {
             if let groupID, editorGroups.contains(where: { $0.id == groupID }) {
@@ -196,7 +230,7 @@ struct TaskEditorView: View {
         let task = initial
         let progressChanged = workflow.isEnabled &&
             resolvedProgressMarkerID != resolvedMarkerID(task.progressMarkerID)
-        return title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
+        return !planTitle.isEmpty || title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
     }
 
     /// Match the slider's fallback without discarding hidden metadata when disabled.

@@ -38,39 +38,3 @@ struct ActivePlanDetail: View {
         .modifier(ReminderPresentation())
     }
 }
-
-struct NewPlanEditor: View {
-    @EnvironmentObject private var taskStore: TaskStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var confirmingDiscard = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Title", text: $title)
-                    .accessibilityIdentifier("plan.title")
-                if let error = taskStore.errorMessage {
-                    Text(error).foregroundStyle(.red)
-                }
-            }
-            .navigationTitle("New Plan")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if title.isEmpty { dismiss() } else { confirmingDiscard = true }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        if taskStore.createPlan(title: title) != nil { dismiss() }
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("plan.save")
-                }
-            }
-        }
-        .modifier(ReminderPresentation())
-        .protectDraft(!title.isEmpty, confirming: $confirmingDiscard) { dismiss() }
-    }
-}

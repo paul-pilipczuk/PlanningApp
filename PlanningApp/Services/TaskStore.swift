@@ -22,6 +22,7 @@ final class TaskStore: ObservableObject {
             cachedPlansByID = nil
             cachedPlanTasks = nil
             cachedPlanSections.removeAll()
+            cachedStagePositions.removeAll()
         }
     }
     @Published private(set) var groups: [TaskGroup] {
@@ -38,6 +39,7 @@ final class TaskStore: ObservableObject {
             cachedActiveRows = nil
             cachedActiveGroups.removeAll(keepingCapacity: false)
             cachedProgressMarkers = nil
+            cachedStagePositions.removeValue(forKey: nil)
             taskRevision &+= 1
         }
     }
@@ -77,6 +79,7 @@ final class TaskStore: ObservableObject {
     }
     private var cachedActiveGroups: [ActiveLane: [TaskItem]] = [:]
     private var cachedProgressMarkers: [UUID: ProgressMarker]?
+    private var cachedStagePositions: [UUID?: [UUID: Int]] = [:]
     private var cachedGroupNames: [UUID: String]?
     var isSampleData: Bool { storageURL == nil }
 
@@ -317,6 +320,18 @@ final class TaskStore: ObservableObject {
         return progressConfiguration.markers[0]
     }
 
+    func progressPresentation(for task: TaskItem) -> (label: String, fraction: Double) {
+        if task.isCompleted { return ("Completed", 1) }
+        let owner = plan(for: task.planID)
+        let markers = (owner?.workflow ?? progressConfiguration).markers
+        let workflowID = owner?.id
+        if cachedStagePositions[workflowID] == nil {
+            cachedStagePositions[workflowID] = Dictionary(uniqueKeysWithValues: markers.enumerated().map { ($0.element.id, $0.offset) })
+        }
+        let index = task.progressMarkerID.flatMap { cachedStagePositions[workflowID]?[$0] } ?? 0
+        return (markers[index].label, Double(index) / Double(markers.count))
+    }
+
     private var progressMarkersByID: [UUID: ProgressMarker] {
         if let cachedProgressMarkers { return cachedProgressMarkers }
         let result = Dictionary(uniqueKeysWithValues: progressConfiguration.markers.map { ($0.id, $0) })
@@ -407,6 +422,7 @@ final class TaskStore: ObservableObject {
         invalidateTaskCollections()
         cachedGroupNames = nil
         cachedProgressMarkers = nil
+        cachedStagePositions.removeAll()
     }
 
     private func invalidateTaskCollections() {

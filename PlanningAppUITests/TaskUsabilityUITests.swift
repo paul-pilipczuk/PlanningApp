@@ -244,7 +244,9 @@ final class TaskUsabilityUITests: XCTestCase {
 extension TaskUsabilityUITests {
     func testActiveSeparatesPlansAndStandaloneTasksAndShowsPlanProgress() {
         launchEmptyActive()
-        app.buttons["plan.add"].tap()
+        app.buttons["task.add"].tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
+        app.buttons["Plan"].tap()
         let planTitle = app.textFields["plan.title"]
         XCTAssertTrue(planTitle.waitForExistence(timeout: 3))
         planTitle.tap()
@@ -255,6 +257,15 @@ extension TaskUsabilityUITests {
         XCTAssertTrue(plan.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Standalone tasks"].exists)
         XCTAssertTrue(plan.staticTexts["No tasks yet"].exists)
+
+        // A plan-only overview still opens creation from the blank canvas.
+        let list = app.scrollViews["taskList.active"]
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Plan"].exists)
+        app.buttons["Cancel"].tap()
+        assertDisappears(app.navigationBars["New Task"])
+
         plan.tap()
 
         let add = app.buttons["plan.task.add"]
@@ -275,6 +286,7 @@ extension TaskUsabilityUITests {
         add.tap()
         let title = app.textFields["task.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Plan"].exists)
         title.tap()
         title.typeText("Review draft")
         app.buttons["task.save"].tap()
@@ -304,5 +316,24 @@ extension TaskUsabilityUITests {
         app.buttons["task.save"].tap()
         XCTAssertTrue(app.buttons["Complete Buy coffee"].waitForExistence(timeout: 3))
         XCTAssertTrue(plan.staticTexts["1 of 2 tasks complete"].exists)
+    }
+
+    func testSwitchingCreationKindPreservesBothDraftsUntilDiscard() {
+        launchEmptyActive()
+        openNewTask(title: "Task draft")
+        app.buttons["Plan"].tap()
+        let planTitle = app.textFields["plan.title"]
+        XCTAssertTrue(planTitle.waitForExistence(timeout: 3))
+        planTitle.tap()
+        planTitle.typeText("Plan draft")
+        app.keyboards.buttons["Done"].tap()
+        app.buttons["Task"].tap()
+        XCTAssertEqual(app.textFields["task.title"].value as? String, "Task draft")
+        app.buttons["Plan"].tap()
+        XCTAssertEqual(planTitle.value as? String, "Plan draft")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts["Discard changes?"].waitForExistence(timeout: 3))
+        app.buttons["Discard Changes"].tap()
+        XCTAssertTrue(app.buttons["task.emptyActive"].waitForExistence(timeout: 3))
     }
 }

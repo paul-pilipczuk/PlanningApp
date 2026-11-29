@@ -6,7 +6,7 @@ Planning is a learning project with a practical goal: create a calm, low-frictio
 
 ## Product principles
 
-- **Make the next action obvious.** Empty space adds a plan, the completion circle changes task status, and task text opens details. Trailing controls expose details and task actions.
+- **Make the next action obvious.** Blank space on Active opens creation, the completion circle changes task status, and task text opens details. Trailing controls expose details and task actions.
 - **Keep the interface small.** The main screen focuses on the user’s current plans rather than menus, accounts, or configuration.
 - **Use familiar iOS patterns.** Sheets, buttons, menus, date pickers, and system icons make the experience easier to learn.
 - **Respect attention.** Reminders are opt-in, local to the device, and can repeat only until the task is finished.
@@ -20,7 +20,7 @@ This does not claim to solve every accessibility need. It is a foundation intend
 
 | Action | Result |
 | --- | --- |
-| Tap the empty Active page or the space below its last group | Opens the new-task sheet |
+| Tap Add or a blank area on Active | Opens the creation sheet on **Task**, with **Plan** available beside it |
 | Enter a task title, optional group and description, then tap **Add** | Saves a task on the device |
 | Tap a task’s completion circle | Marks it complete or incomplete |
 | Tap task text | Opens task details without changing completion |
@@ -32,7 +32,7 @@ This does not claim to solve every accessibility need. It is a foundation intend
 | Hold Active task text, then drag | Lifts the task and previews its new position |
 | Enable notifications | Chooses daily or weekly frequency, weekday for weekly reminders, time, and whether to repeat until completion |
 
-When Active is empty, the whole content area opens a new task, as does the Active heading or its Add button. The empty state has a short instruction without an illustration or a duplicate Add button. Navigation remains available.
+When Active is empty, tapping its heading also opens creation. The Task and Plan options retain their own drafts while you switch between them. Inside a plan, Add creates a task for that plan.
 
 Swiping down or choosing Cancel with a changed task or label draft offers Keep Editing and Discard Changes. Group and label names are edited within the same navigation stack.
 
@@ -44,7 +44,7 @@ Scrolling down through Active, Completed, Archived, or Settings collapses the ba
 
 On iOS 26, the navigation bar, Add button, keyboard-dismiss button and floating status control use regular system Liquid Glass. On versions that offer Clear and Tinted, choose the look in iPhone Settings under Display & Brightness → Liquid Glass. Reduce Transparency and Increase Contrast use solid control backgrounds. Earlier supported iOS versions use a system material.
 
-Large page headings transition to compact titles after scrolling and return to their large size near the top. The circular Add task button stays aligned with Active in both sizes. All tabs share the same heading treatment, with a soft material fade beneath compact titles and hidden scroll indicators.
+Large page headings transition to compact titles after scrolling and return to their large size near the top. The circular Add button stays aligned with Active in both sizes. Each heading blends into its page background with a soft fade beneath compact titles.
 
 Collapse requires actual scrollable content. A short Completed list or Settings page can fit entirely on screen and keep the bar expanded. Archived uses the same scrolling and compact-heading behavior as the other pages. The Demo scheme includes enough completed tasks to exercise scrolling.
 
@@ -52,7 +52,7 @@ Settings offers **System**, **Light**, and **Dark** appearance, **Keep navigatio
 
 Task progress is optional and starts disabled. Enable **Task progress** in Settings to expand **To do** and **In progress**. **Edit labels** supports adding, renaming, removing, and reordering labels. The saved order applies within every Active task group, including General; the first label starts new tasks. Keep at least one label. Removing a used label moves its tasks to the first remaining label after Save. Dismissal asks before discarding draft changes.
 
-Enabled task cards show the name of their current stage. Task details use a stepped slider between labels. Dragging into another progress subgroup changes the task’s label; dragging within a subgroup keeps manual order. Subgroups are lightly indented within each task group. Dropping onto another task-group heading preserves progress, while dropping into its progress subgroup applies that label. Empty groups and General can receive tasks. Transfers apply together on release to keep drop targets steady. The completion circle marks work complete independently of the stage. Disabling progress hides the controls and retains assignments for later use. Copy starts a new task at the starting label; completion/archive/restore retain the original task’s marker.
+Task cards with progress enabled show a bar and their current stage name. The bar fills when you complete the task. Task details use a stepped slider between labels. Dragging into another progress subgroup changes the task’s label; dragging within a subgroup keeps manual order. Subgroups are lightly indented within each task group. Dropping onto another task-group heading preserves progress, while dropping into its progress subgroup applies that label. Empty groups and General can receive tasks. Transfers apply together on release to keep drop targets steady. The completion circle marks work complete independently of the stage. Disabling progress hides the controls and retains assignments for later use. Copy starts a new task at the starting label; completion/archive/restore retain the original task’s marker.
 
 Empty group and progress drop areas share a standard task card's minimum height and text-size scaling, making the full destination easier to reach. Populated headings remain compact. Drag-preview movement updates its own view while actual ordering and destination changes still update the task list.
 
