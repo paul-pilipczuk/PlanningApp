@@ -251,27 +251,14 @@ extension TaskUsabilityUITests {
         XCTAssertTrue(planTitle.waitForExistence(timeout: 3))
         planTitle.tap()
         planTitle.typeText("Publish a case study")
-        app.buttons["plan.save"].tap()
-
-        let plan = app.buttons["plan.row.Publish a case study"]
-        XCTAssertTrue(plan.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Standalone tasks"].exists)
-        XCTAssertTrue(plan.staticTexts["No tasks yet"].exists)
-
-        // A plan-only overview still opens creation from the blank canvas.
-        let list = app.scrollViews["taskList.active"]
-        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
-        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Plan"].exists)
-        app.buttons["Cancel"].tap()
-        assertDisappears(app.navigationBars["New Task"])
-
-        plan.tap()
-
-        let add = app.buttons["plan.task.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 3))
-        app.buttons["plan.actions"].tap()
-        app.buttons["Edit workflow"].tap()
+        app.keyboards.buttons["Done"].tap()
+        let description = app.textViews["plan.description"]
+        description.tap()
+        description.typeText("Prepare the draft")
+        app.buttons["keyboard.dismiss"].tap()
+        let stages = app.buttons["plan.stages"]
+        for _ in 0..<2 where !stages.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        stages.tap()
         XCTAssertTrue(app.navigationBars["Workflow"].waitForExistence(timeout: 3))
         app.buttons["progress.addLabel"].tap()
         XCTAssertTrue(app.navigationBars["New label"].waitForExistence(timeout: 3))
@@ -282,6 +269,37 @@ extension TaskUsabilityUITests {
         app.buttons["progress.saveLabel"].tap()
         XCTAssertTrue(app.buttons["Edit Waiting"].waitForExistence(timeout: 3))
         app.buttons["progress.saveLabels"].tap()
+        let creation = app.navigationBars["New Plan"]
+        XCTAssertTrue(creation.waitForExistence(timeout: 3))
+        creation.buttons["plan.save"].tap()
+
+        let add = app.buttons["plan.task.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["plan.details.description"].label, "Prepare the draft")
+        app.buttons["plan.edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Plan"].waitForExistence(timeout: 3))
+        XCTAssertEqual(planTitle.value as? String, "Publish a case study")
+        planTitle.tap()
+        planTitle.typeText(" together")
+        app.keyboards.buttons["Done"].tap()
+        app.navigationBars["Edit Plan"].buttons["plan.save"].tap()
+        let planDetail = app.navigationBars["Publish a case study together"]
+        XCTAssertTrue(planDetail.waitForExistence(timeout: 3))
+        planDetail.buttons["Done"].tap()
+
+        let plan = app.buttons["plan.row.Publish a case study together"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Standalone tasks"].exists)
+        XCTAssertTrue(plan.staticTexts["No tasks yet"].exists)
+
+        let list = app.scrollViews["taskList.active"]
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Plan"].exists)
+        app.buttons["Cancel"].tap()
+        assertDisappears(app.navigationBars["New Task"])
+
+        plan.tap()
         XCTAssertTrue(add.waitForExistence(timeout: 3))
         add.tap()
         let title = app.textFields["task.title"]
@@ -309,7 +327,7 @@ extension TaskUsabilityUITests {
         copyEditor.buttons["task.save"].tap()
         XCTAssertTrue(app.buttons["Complete Review draft copy"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Mark Review draft active"].exists)
-        app.navigationBars["Publish a case study"].buttons["Done"].tap()
+        planDetail.buttons["Done"].tap()
         XCTAssertTrue(plan.staticTexts["1 of 2 tasks complete"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Mark Review draft active"].exists)
         openNewTask(title: "Buy coffee")

@@ -7,7 +7,7 @@ struct TaskEditorView: View {
     let task: TaskItem?
     let groups: [TaskGroup]
     let plan: TaskPlan?
-    let allowsPlanCreation: Bool
+    let onPlanCreated: ((TaskPlan) -> Void)?
     let onSave: (String, String, UUID?, ReminderSettings, UUID?) -> Bool
     let onCreateGroup: (String) -> TaskGroup?
     let onRequestDelete: (() -> Void)?
@@ -16,7 +16,7 @@ struct TaskEditorView: View {
 
     @State private var title: String
     @State private var kind: CreationKind = .task
-    @State private var planTitle = ""
+    @State private var planDraft = TaskPlan(title: "")
     @State private var description: String
     @State private var groupID: UUID?
     @State private var progressMarkerID: UUID?
@@ -29,15 +29,16 @@ struct TaskEditorView: View {
     @State private var groupName = ""
     @State private var isCreatingGroup = false
     @FocusState private var focusedField: Field?
+    @FocusState private var planFocus: PlanEditorField?
 
     private enum CreationKind: Hashable { case task, plan }
-    private enum Field: Hashable { case title, description, planTitle }
+    private enum Field: Hashable { case title, description }
     private enum GroupChoice: Hashable { case general, existing(UUID), create }
 
-    init(task: TaskItem? = nil, draft: TaskItem? = nil, plan: TaskPlan? = nil, allowsPlanCreation: Bool = false, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
+    init(task: TaskItem? = nil, draft: TaskItem? = nil, plan: TaskPlan? = nil, onPlanCreated: ((TaskPlan) -> Void)? = nil, groups: [TaskGroup], onSave: @escaping (String, String, UUID?, ReminderSettings, UUID?) -> Bool, onCreateGroup: @escaping (String) -> TaskGroup?, onRequestDelete: (() -> Void)? = nil, onArchive: (() -> Bool)? = nil, onRequestCopy: (() -> Void)? = nil) {
         self.task = task
         self.plan = plan
-        self.allowsPlanCreation = allowsPlanCreation
+        self.onPlanCreated = onPlanCreated
         self.groups = groups
         self.onSave = onSave
         self.onCreateGroup = onCreateGroup
@@ -57,7 +58,7 @@ struct TaskEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if allowsPlanCreation {
+                if onPlanCreated != nil {
                     Picker("Create", selection: $kind) {
                         Text("Task").tag(CreationKind.task)
                         Text("Plan").tag(CreationKind.plan)
@@ -66,12 +67,7 @@ struct TaskEditorView: View {
                     .accessibilityIdentifier("creation.kind")
                 }
                 if kind == .plan {
-                    TextField("Title", text: $planTitle)
-                        .textInputAutocapitalization(.sentences)
-                        .focused($focusedField, equals: .planTitle)
-                        .submitLabel(.done)
-                        .onSubmit { focusedField = nil }
-                        .accessibilityIdentifier("plan.title")
+                    PlanEditorFields(draft: $planDraft, focus: $planFocus)
                 } else {
                     taskFields
                 }
@@ -79,11 +75,17 @@ struct TaskEditorView: View {
                     Section { Text(error).foregroundStyle(.red) }
                 }
             }
-            .onChange(of: kind) { _, _ in focusedField = nil }
+            .onChange(of: kind) { _, _ in
+                focusedField = nil
+                planFocus = nil
+            }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if focusedField != nil {
-                    KeyboardDismissBar { focusedField = nil }
+                if focusedField != nil || planFocus != nil {
+                    KeyboardDismissBar {
+                        focusedField = nil
+                        planFocus = nil
+                    }
                 }
             }
             .navigationTitle(kind == .plan ? "New Plan" : (task == nil ? "New Task" : "Task Details"))
@@ -93,7 +95,7 @@ struct TaskEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(task == nil ? "Add" : "Save", action: save)
-                        .disabled((kind == .plan ? planTitle : title).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled((kind == .plan ? planDraft.title : title).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier(kind == .plan ? "plan.save" : "task.save")
                 }
             }
@@ -201,7 +203,10 @@ struct TaskEditorView: View {
 
     private func save() {
         if kind == .plan {
-            if taskStore.createPlan(title: planTitle) != nil { dismiss() }
+            if let plan = taskStore.createPlan(title: planDraft.title, description: planDraft.description, workflow: planDraft.workflow) {
+                onPlanCreated?(plan)
+                dismiss()
+            }
         } else {
             let progressID = workflow.isEnabled ? resolvedProgressMarkerID : nil
             if onSave(title, description, groupID, reminder, progressID) { dismiss() }
@@ -230,7 +235,9 @@ struct TaskEditorView: View {
         let task = initial
         let progressChanged = workflow.isEnabled &&
             resolvedProgressMarkerID != resolvedMarkerID(task.progressMarkerID)
-        return !planTitle.isEmpty || title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
+        return !planDraft.title.isEmpty || !planDraft.description.isEmpty ||
+            planDraft.workflow != ProgressConfiguration(isEnabled: true) ||
+            title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
     }
 
     /// Match the slider's fallback without discarding hidden metadata when disabled.

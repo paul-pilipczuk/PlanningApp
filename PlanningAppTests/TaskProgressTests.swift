@@ -624,6 +624,34 @@ extension TaskProgressTests {
 }
 
 extension TaskProgressTests {
+    func testLegacyPlanDecodesWithAnEmptyDescription() throws {
+        let plan = TaskPlan(title: "Launch")
+        let encoded = try JSONEncoder().encode(plan)
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        fields.removeValue(forKey: "description")
+        let legacy = try JSONSerialization.data(withJSONObject: fields)
+        XCTAssertEqual(try JSONDecoder().decode(TaskPlan.self, from: legacy), plan)
+    }
+
+    func testPlanDetailsAndDisabledWorkflowSurviveReload() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = TaskStore(storageURL: url, notifications: nil)
+        let plan = try XCTUnwrap(store.createPlan(title: "Launch", description: "Begin"))
+        XCTAssertTrue(store.add(title: "Draft", description: "", groupID: nil, reminder: ReminderSettings(),
+                                progressMarkerID: doing.id, planID: plan.id))
+        var workflow = plan.workflow
+        workflow.isEnabled = false
+        XCTAssertTrue(store.updatePlan(id: plan.id, title: "  Ship  ", description: "  First line\nSecond line  ", workflow: workflow))
+        let reopened = TaskStore(storageURL: url, notifications: nil)
+        let saved = try XCTUnwrap(reopened.plan(for: plan.id))
+        XCTAssertEqual(saved.title, "Ship")
+        XCTAssertEqual(saved.description, "First line\nSecond line")
+        XCTAssertEqual(saved.workflow, workflow)
+        XCTAssertEqual(reopened.activePlanSections(for: saved).first?.tasks.map(\.title), ["Draft"])
+        XCTAssertEqual(reopened.planTasks(for: saved.id).first?.progressMarkerID, doing.id)
+    }
+
     func testProgressBarUsesThePlansStageOrderAndCompletion() throws {
         let pitch = ProgressMarker(label: "Pitch")
         let draft = ProgressMarker(label: "Draft")

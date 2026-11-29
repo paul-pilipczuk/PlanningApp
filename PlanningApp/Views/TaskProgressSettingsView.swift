@@ -11,10 +11,10 @@ struct TaskProgressSettingsView: View {
     @State private var confirmingDiscard = false
     @State private var editMode: EditMode = .inactive
     private let original: ProgressConfiguration
-    private let planID: UUID?
+    private let saveDraft: ((ProgressConfiguration) -> Void)?
 
-    init(configuration: ProgressConfiguration, planID: UUID? = nil) {
-        self.planID = planID
+    init(configuration: ProgressConfiguration, saveDraft: ((ProgressConfiguration) -> Void)? = nil) {
+        self.saveDraft = saveDraft
         original = configuration
         _draft = State(initialValue: configuration)
     }
@@ -67,18 +67,18 @@ struct TaskProgressSettingsView: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            .navigationTitle(planID == nil ? "Progress labels" : "Workflow")
+            .navigationTitle(saveDraft == nil ? "Progress labels" : "Workflow")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft != original { confirmingDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let saved = if let planID {
-                            taskStore.updatePlanWorkflow(planID: planID, workflow: draft)
-                        } else {
-                            taskStore.updateProgressConfiguration(draft)
+                        if let saveDraft {
+                            saveDraft(draft)
+                            dismiss()
+                        } else if taskStore.updateProgressConfiguration(draft) {
+                            dismiss()
                         }
-                        if saved { dismiss() }
                     }
                     .disabled(!draft.isValid || draft == original)
                     .accessibilityIdentifier("progress.saveLabels")

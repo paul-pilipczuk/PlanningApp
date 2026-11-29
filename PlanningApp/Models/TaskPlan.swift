@@ -4,12 +4,24 @@ import Foundation
 struct TaskPlan: Codable, Identifiable, Equatable {
     let id: UUID
     var title: String
+    var description: String
     var workflow: ProgressConfiguration
 
-    init(id: UUID = UUID(), title: String, workflow: ProgressConfiguration = ProgressConfiguration(isEnabled: true)) {
+    init(id: UUID = UUID(), title: String, description: String = "", workflow: ProgressConfiguration = ProgressConfiguration(isEnabled: true)) {
         self.id = id
         self.title = title
+        self.description = description
         self.workflow = workflow
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, description, workflow }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        description = try values.decodeIfPresent(String.self, forKey: .description) ?? ""
+        workflow = try values.decode(ProgressConfiguration.self, forKey: .workflow)
     }
 }
 

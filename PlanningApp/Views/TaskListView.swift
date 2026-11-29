@@ -14,6 +14,7 @@ struct TaskListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedPlan: TaskPlan?
+    @State private var createdPlan: TaskPlan?
     @State private var taskToEdit: TaskItem?
     @State private var taskPendingDeletion: TaskItem?
     @State private var editorDeletion: TaskItem?
@@ -82,7 +83,12 @@ struct TaskListView: View {
         .sheet(item: $selectedPlan) { selectedPlan in
             ActivePlanDetail(planID: selectedPlan.id)
         }
-        .sheet(isPresented: $isAddingTask) { editor(task: nil) }
+        .sheet(isPresented: $isAddingTask, onDismiss: {
+            if let createdPlan {
+                self.createdPlan = nil
+                selectedPlan = createdPlan
+            }
+        }) { editor(task: nil) }
         .sheet(item: $taskToEdit, onDismiss: {
             if let task = editorDeletion {
                 editorDeletion = nil
@@ -210,6 +216,12 @@ struct TaskListView: View {
     private func planRows(_ plan: TaskPlan) -> some View {
         let count = taskStore.planProgress(for: plan.id)
         let completed = taskStore.completedPlanTasks(for: plan.id)
+        if !plan.description.isEmpty {
+            Text(plan.description)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("plan.details.description")
+        }
         if count.total == 0 {
             ContentUnavailableView("No tasks yet", systemImage: "checklist",
                                    description: Text("Add a task to start working through this plan."))
@@ -219,7 +231,9 @@ struct TaskListView: View {
         } else {
             ForEach(taskStore.activePlanSections(for: plan)) { section in
                 if !section.tasks.isEmpty {
-                    Text(section.marker.label).font(.headline).accessibilityAddTraits(.isHeader)
+                    if plan.workflow.isEnabled {
+                        Text(section.marker.label).font(.headline).accessibilityAddTraits(.isHeader)
+                    }
                     ForEach(section.rows) { row in
                         let task = row.task
                         taskRow(task, canMoveUp: row.canMoveUp, canMoveDown: row.canMoveDown)
@@ -326,7 +340,8 @@ struct TaskListView: View {
 
     private func editor(task: TaskItem?) -> TaskEditorView {
         let editorPlan = taskStore.plan(for: task?.planID) ?? plan
-        return TaskEditorView(task: task, plan: editorPlan, allowsPlanCreation: task == nil && isActiveOverview,
+        return TaskEditorView(task: task, plan: editorPlan,
+                              onPlanCreated: task == nil && isActiveOverview ? { createdPlan = $0 } : nil,
                               groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
             if let task { taskStore.update(taskID: task.id, title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID) }
             else { taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID, planID: editorPlan?.id) }

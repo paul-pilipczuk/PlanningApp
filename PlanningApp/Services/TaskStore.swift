@@ -201,9 +201,10 @@ final class TaskStore: ObservableObject {
     func activePlanSections(for requestedPlan: TaskPlan) -> [TaskProgressSection] {
         if let cached = cachedPlanSections[requestedPlan.id] { return cached }
         guard let plan = plan(for: requestedPlan.id) else { return [] }
-        let lookup = Dictionary(uniqueKeysWithValues: plan.workflow.markers.map { ($0.id, $0) })
+        let markers = plan.workflow.isEnabled ? plan.workflow.markers : [plan.workflow.markers[0]]
+        let lookup = Dictionary(uniqueKeysWithValues: markers.map { ($0.id, $0) })
         let active = planTasks(for: plan.id).filter { !$0.isCompleted }
-        let sections = progressSections(for: active, markers: plan.workflow.markers, lookup: lookup).map { section in
+        let sections = progressSections(for: active, markers: markers, lookup: lookup).map { section in
             var section = section
             section.rows = section.tasks.enumerated().map { index, task in
                 PlanTaskRow(task: task, canMoveUp: index > 0, canMoveDown: index + 1 < section.tasks.count)
@@ -475,24 +476,34 @@ final class TaskStore: ObservableObject {
         return true
     }
 
-    func createPlan(title: String) -> TaskPlan? {
+    func createPlan(title: String, description: String = "", workflow: ProgressConfiguration = ProgressConfiguration(isEnabled: true)) -> TaskPlan? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return nil }
-        let plan = TaskPlan(title: title)
+        guard !title.isEmpty, workflow.isValid else { return nil }
+        let plan = TaskPlan(title: title, description: description.trimmingCharacters(in: .whitespacesAndNewlines), workflow: workflow)
         return commit(savedData.tasks, groups: groups, plans: plans + [plan]) ? plan : nil
     }
 
     func updatePlanWorkflow(planID: UUID, workflow: ProgressConfiguration) -> Bool {
-        guard workflow.isValid, let index = plans.firstIndex(where: { $0.id == planID }) else { return false }
+        guard let plan = plan(for: planID) else { return false }
+        return updatePlan(id: planID, title: plan.title, description: plan.description, workflow: workflow)
+    }
+
+    func updatePlan(id: UUID, title: String, description: String, workflow: ProgressConfiguration) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, workflow.isValid, let index = plans.firstIndex(where: { $0.id == id }) else { return false }
         var updatedPlans = plans
         let previous = plans[index].workflow
-        updatedPlans[index].workflow = workflow
+        updatedPlans[index] = TaskPlan(id: id, title: title,
+                                       description: description.trimmingCharacters(in: .whitespacesAndNewlines), workflow: workflow)
+        guard updatedPlans[index] != plans[index] else { return true }
+        guard previous.markers != workflow.markers else {
+            return commit(savedData.tasks, groups: groups, plans: updatedPlans)
+        }
         let validIDs = Set(workflow.markers.map(\.id))
         let updatedTasks = savedData.tasks.map { task in
-            guard task.planID == planID else { return task }
+            guard task.planID == id, let marker = task.progressMarkerID, !validIDs.contains(marker) else { return task }
             var task = task
-            let marker = task.progressMarkerID ?? previous.markers[0].id
-            task.progressMarkerID = validIDs.contains(marker) ? marker : workflow.markers[0].id
+            task.progressMarkerID = workflow.markers[0].id
             return task
         }
         return commit(updatedTasks, groups: groups, plans: updatedPlans)
@@ -588,7 +599,8 @@ final class TaskStore: ObservableObject {
         let marker = progressConfiguration.isEnabled ? progressMarker(for: current).id : nil
         let lane: [TaskItem]
         if let plan = plan(for: current.planID) {
-            lane = activePlanSections(for: plan).first { $0.id == progressMarker(for: current).id }?.tasks ?? []
+            let markerID = plan.workflow.isEnabled ? progressMarker(for: current).id : plan.workflow.markers[0].id
+            lane = activePlanSections(for: plan).first { $0.id == markerID }?.tasks ?? []
         } else {
             lane = displayedActiveTasks(in: displayGroupID(for: current), progressMarkerID: marker)
         }
