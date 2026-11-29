@@ -38,6 +38,7 @@
 		B10000000000000000000125 /* TaskProgressTests.swift */ = {isa = PBXBuildFile; fileRef = B10000000000000000000025; };
 		A10000000000000000000032 /* TaskProgressSettingsView.swift */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032; };
 		B20000000000000000000122 /* TaskProgressUITests.swift */ = {isa = PBXBuildFile; fileRef = B20000000000000000000022; };
+		A10000000000000000000036 /* TaskPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* TaskPlan.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -75,6 +76,7 @@
 		B10000000000000000000025 /* TaskProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProgressTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000032 /* TaskProgressSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProgressSettingsView.swift; sourceTree = "<group>"; };
 		B20000000000000000000022 /* TaskProgressUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProgressUITests.swift; sourceTree = "<group>"; };
+		A20000000000000000000036 /* TaskPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPlan.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -126,6 +128,7 @@
 				A20000000000000000000021 /* AppAppearance.swift */,
 				A20000000000000000000020 /* FloatingNavigationState.swift */,
 				A20000000000000000000002 /* TaskItem.swift */,
+				A20000000000000000000036 /* TaskPlan.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -243,6 +246,7 @@
 				A10000000000000000000031 /* TaskProgress.swift */,
 				A10000000000000000000001 /* PlanningApp.swift in Sources */,
 				A10000000000000000000002 /* TaskItem.swift in Sources */,
+				A10000000000000000000036 /* TaskPlan.swift in Sources */,
 				A10000000000000000000003 /* NotificationManager.swift in Sources */,
 				A10000000000000000000004 /* TaskStore.swift in Sources */,
 				A10000000000000000000005 /* TaskListView.swift in Sources */,

@@ -39,6 +39,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var reminder: ReminderSettings
     var archivedAt: Date?
     var progressMarkerID: UUID?
+    var planID: UUID?
+    var dueDate: TaskDueDate?
 
     var isArchived: Bool { archivedAt != nil }
 
@@ -50,7 +52,9 @@ struct TaskItem: Codable, Identifiable, Equatable {
         isCompleted: Bool = false,
         reminder: ReminderSettings = ReminderSettings(),
         archivedAt: Date? = nil,
-        progressMarkerID: UUID? = nil
+        progressMarkerID: UUID? = nil,
+        planID: UUID? = nil,
+        dueDate: TaskDueDate? = nil
     ) {
         self.id = id
         self.title = title
@@ -60,6 +64,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
         self.reminder = reminder
         self.archivedAt = archivedAt
         self.progressMarkerID = progressMarkerID
+        self.planID = planID
+        self.dueDate = dueDate
     }
 
     /// A copy is a new active draft; preparing it has no persistence or reminder effects.
@@ -70,7 +76,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, description, groupID, isCompleted, reminder, archivedAt, progressMarkerID
+        case id, title, description, groupID, isCompleted, reminder, archivedAt, progressMarkerID, planID, dueDate
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +89,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
         reminder = try values.decode(ReminderSettings.self, forKey: .reminder)
         archivedAt = try values.decodeIfPresent(Date.self, forKey: .archivedAt)
         progressMarkerID = try values.decodeIfPresent(UUID.self, forKey: .progressMarkerID)
+        planID = try values.decodeIfPresent(UUID.self, forKey: .planID)
+        dueDate = try values.decodeIfPresent(TaskDueDate.self, forKey: .dueDate)
     }
 }
 

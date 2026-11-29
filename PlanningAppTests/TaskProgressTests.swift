@@ -583,3 +583,42 @@ private final class ProgressReminderSpy: TaskNotificationScheduling {
     func schedule(for task: TaskItem) async { scheduled.append(task.id) }
     func cancel(for taskID: UUID) { cancelled.append(taskID) }
 }
+
+extension TaskProgressTests {
+    func testPlansHaveIndependentWorkflows() throws {
+        var first = TaskPlan(title: "Publish a case study")
+        let second = TaskPlan(title: "Prepare a demo")
+        first.workflow.markers[1].label = "In review"
+
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertTrue(first.workflow.isEnabled)
+        XCTAssertTrue(first.workflow.isValid)
+        XCTAssertEqual(second.workflow.markers.map(\.label), ["To do", "In progress"])
+        let data = try JSONEncoder().encode(first)
+        XCTAssertEqual(try JSONDecoder().decode(TaskPlan.self, from: data), first)
+    }
+
+    func testTaskRoundTripsPlanMembershipAndDueDate() throws {
+        let plan = TaskPlan(title: "Publish a case study")
+        let instant = Date(timeIntervalSince1970: 0)
+        let timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: -18_000))
+        let dueDate = TaskDueDate(instant, timeZone: timeZone)
+        let task = TaskItem(title: "Review the draft", planID: plan.id, dueDate: dueDate)
+        let encoded = try JSONEncoder().encode(task)
+
+        XCTAssertEqual(dueDate.year, 1969)
+        XCTAssertEqual(dueDate.month, 12)
+        XCTAssertEqual(dueDate.day, 31)
+        XCTAssertFalse(task.reminder.isEnabled)
+        XCTAssertEqual(try JSONDecoder().decode(TaskItem.self, from: encoded), task)
+    }
+
+    func testLegacyTaskWithAGroupDecodesWithoutPlanOrDueDate() throws {
+        let task = TaskItem(title: "Existing task", groupID: UUID(), progressMarkerID: todo.id)
+        let data = try JSONEncoder().encode(task)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(fields["planID"])
+        XCTAssertNil(fields["dueDate"])
+        XCTAssertEqual(try JSONDecoder().decode(TaskItem.self, from: data), task)
+    }
+}
