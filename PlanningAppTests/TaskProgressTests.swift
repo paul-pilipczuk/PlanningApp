@@ -656,4 +656,57 @@ extension TaskProgressTests {
         reopened.releasePresentationCaches()
         XCTAssertEqual(reopened.planProgress(for: first.id).completed, 1)
     }
+
+    func testPlanStageRemovalIsAtomicAndScopedToItsMembers() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var refuseWrite = false
+        let store = TaskStore(storageURL: url, notifications: nil, write: { data, url in
+            if refuseWrite { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: url, options: .atomic)
+        })
+        let plan = try XCTUnwrap(store.createPlan(title: "Publish"))
+        let other = try XCTUnwrap(store.createPlan(title: "Review"))
+        let removed = plan.workflow.markers[1].id
+        for owner in [plan, other] {
+            XCTAssertTrue(store.add(title: owner.title, description: "", groupID: nil, reminder: ReminderSettings(),
+                                    progressMarkerID: removed, planID: owner.id))
+        }
+        let member = try XCTUnwrap(store.activePlanSections(for: plan).last?.tasks.first)
+        let originalTasks = store.tasks
+        let originalBytes = try Data(contentsOf: url)
+        var edited = plan.workflow
+        edited.markers.removeLast()
+        refuseWrite = true
+        XCTAssertNil(store.createPlan(title: "Failed plan"))
+        XCTAssertFalse(store.updatePlanWorkflow(planID: plan.id, workflow: edited))
+        XCTAssertEqual(store.plans, [plan, other])
+        XCTAssertEqual(store.tasks, originalTasks)
+        XCTAssertEqual(store.activePlanSections(for: plan).last?.tasks, [member])
+        XCTAssertEqual(try Data(contentsOf: url), originalBytes)
+        refuseWrite = false
+        XCTAssertTrue(store.updatePlanWorkflow(planID: plan.id, workflow: edited))
+        XCTAssertEqual(store.activePlanSections(for: plan).map(\.marker), edited.markers)
+        let reopened = TaskStore(storageURL: url, notifications: nil)
+        XCTAssertEqual(reopened.plan(for: plan.id)?.workflow, edited)
+        XCTAssertEqual(reopened.planTasks(for: plan.id).first?.progressMarkerID, edited.markers[0].id)
+        XCTAssertEqual(reopened.planTasks(for: other.id).first?.progressMarkerID, removed)
+    }
+
+    func testReopeningLastCompletedMemberRefreshesCachedPlanSections() throws {
+        let plan = TaskPlan(title: "Publish")
+        let member = TaskItem(title: "Draft", planID: plan.id)
+        var data = PlanningData(tasks: [member], groups: [])
+        data.plans = [plan]
+        let store = TaskStore(sampleData: data)
+        XCTAssertEqual(store.activePlanSections(for: plan).first?.tasks, [member])
+        XCTAssertTrue(store.toggleCompletion(for: member.id))
+        for _ in 0..<3 {
+            XCTAssertTrue(store.activePlanSections(for: plan).allSatisfy { $0.rows.isEmpty })
+        }
+        store.releasePresentationCaches()
+        XCTAssertTrue(store.activePlanSections(for: plan).allSatisfy { $0.rows.isEmpty })
+        XCTAssertTrue(store.toggleCompletion(for: member.id))
+        XCTAssertEqual(store.activePlanSections(for: plan).first?.tasks, [member])
+    }
 }

@@ -81,8 +81,8 @@ struct ArchiveView: View {
                 onTaskCreated()
             }
         }) { draft in
-            TaskEditorView(draft: draft, groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
-                let saved = taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID)
+            TaskEditorView(draft: draft, plan: taskStore.plan(for: draft.planID), groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
+                let saved = taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID, planID: draft.planID)
                 didCreateTask = saved
                 return saved
             }, onCreateGroup: { taskStore.createGroup(named: $0) })

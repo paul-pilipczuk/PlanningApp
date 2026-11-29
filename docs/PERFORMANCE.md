@@ -136,3 +136,16 @@ The initial broader UI run passed 41 of 43 scenarios, with two intermittent Comp
 New card accessibility grouping was narrowed to Active so Completed retains its prior structure; that scope reduction alone did not eliminate the failure. An unproven sizing workaround was discarded. The final iOS 18+ recognizer filters direction before it begins, preserves the existing 45-point horizontal action threshold, permits the existing nested gesture cooperation, and publishes no movement state. It uses Apple's public [SwiftUI gesture bridge](https://developer.apple.com/documentation/swiftui/uigesturerecognizerrepresentable) and [recognizer-begin delegate](https://developer.apple.com/documentation/uikit/uigesturerecognizerdelegate/gesturerecognizershouldbegin(_:)); iOS 17 retains its original path. Tests start a fast vertical gesture explicitly inside task text, then verify horizontal reveal/hide, details, completion state and Active reorder rather than avoiding row bodies.
 
 Retained investigation evidence: `/tmp/planning-062-current-ui.xcresult`, `/tmp/planning-062-scroll-baseline.xcresult`, `/tmp/planning-062-scroll-baseline-repeated.xcresult`, `/tmp/planning-062-scroll-isolated.xcresult`, `/tmp/planning-062-narrowed-scroll.xcresult`, `/tmp/planning-062-scroll-trace.xcresult`, `/tmp/planning-062-scroll-geometry.log` and `/tmp/planning-062-scroll-trace-attachments/`. All temporary tracing was removed. Final validation is recorded in the [0.6.2 release notes](RELEASE_0.6.md#v0-6-2); a passing simulator run does not replace real-device interruption, VoiceOver or Low Power Mode profiling.
+
+## 0.7 plan detail
+
+A plan with only completed tasks used to scan its members on each request for active sections. The store now caches that result for each saved plan. Task and workflow changes invalidate the cached sections, and a memory warning releases them. Plan detail also skips scroll-offset measurement because it has no collapsing tab bar.
+
+The same Release build configuration and iPhone 17 Pro simulator running iOS 26.5 were used with 10,000 completed members in one plan.
+
+| Store workload | Before | After |
+| --- | ---: | ---: |
+| First section read from a fresh store, single observation | 4.34 ms | 4.29 ms |
+| 100 reads after warming the cache, mean of five XCTest iterations | 70.38 ms | 0.042 ms |
+
+Run `testRepeatedCompletedPlanSectionReadsPerformance` to repeat the warm measurement. Physical-device scrolling, VoiceOver navigation, and responsiveness with Low Power Mode off and on remain open checks.

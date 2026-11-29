@@ -11,7 +11,7 @@ struct ActivePlanDetail: View {
         NavigationStack {
             if let plan = taskStore.plan(for: planID) {
                 TaskListView(tab: .active, openingTaskID: .constant(nil), isAddingTask: $isAddingTask,
-                             onScrollOffset: { _ in }, onTaskCreated: {}, plan: plan)
+                             onScrollOffset: nil, onTaskCreated: {}, plan: plan)
                     .navigationTitle(plan.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {

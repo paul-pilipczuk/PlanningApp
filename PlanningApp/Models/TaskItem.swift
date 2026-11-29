@@ -72,7 +72,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     func newTaskDraft(in groups: [TaskGroup]) -> TaskItem {
         TaskItem(title: title, description: description,
                  groupID: groups.contains(where: { $0.id == groupID }) ? groupID : nil,
-                 reminder: reminder)
+                 reminder: reminder, planID: planID)
     }
 
     private enum CodingKeys: String, CodingKey {

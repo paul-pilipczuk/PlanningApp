@@ -195,8 +195,9 @@ final class TaskStore: ObservableObject {
         return cachedPlanTasks?[id]
     }
 
-    func activePlanSections(for plan: TaskPlan) -> [TaskProgressSection] {
-        if let cached = cachedPlanSections[plan.id] { return cached }
+    func activePlanSections(for requestedPlan: TaskPlan) -> [TaskProgressSection] {
+        if let cached = cachedPlanSections[requestedPlan.id] { return cached }
+        guard let plan = plan(for: requestedPlan.id) else { return [] }
         let lookup = Dictionary(uniqueKeysWithValues: plan.workflow.markers.map { ($0.id, $0) })
         let active = planTasks(for: plan.id).filter { !$0.isCompleted }
         let sections = progressSections(for: active, markers: plan.workflow.markers, lookup: lookup).map { section in
@@ -206,7 +207,7 @@ final class TaskStore: ObservableObject {
             }
             return section
         }
-        if !active.isEmpty { cachedPlanSections[plan.id] = sections }
+        cachedPlanSections[plan.id] = sections
         return sections
     }
 

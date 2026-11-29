@@ -5,7 +5,7 @@ struct TaskListView: View {
     let tab: PlanningTab
     @Binding var openingTaskID: UUID?
     @Binding var isAddingTask: Bool
-    let onScrollOffset: (CGFloat) -> Void
+    let onScrollOffset: ((CGFloat) -> Void)?
     let onTaskCreated: () -> Void
     var plan: TaskPlan? = nil
 
@@ -48,8 +48,10 @@ struct TaskListView: View {
         // Keep touch locations and measured frames in one space. Resolve only
         // preview placement locally, avoiding iOS 17 lazy named-space offsets.
         .background {
-            GeometryReader { proxy in
-                Color.clear.preference(key: TaskListOriginPreferenceKey.self, value: proxy.frame(in: .global).origin)
+            if tab == .active && plan == nil {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: TaskListOriginPreferenceKey.self, value: proxy.frame(in: .global).origin)
+                }
             }
         }
         .onPreferenceChange(TaskListOriginPreferenceKey.self) { taskFrames.origin = $0 }
@@ -87,8 +89,8 @@ struct TaskListView: View {
         .sheet(item: $copyDraft, onDismiss: {
             if didCreateTask { didCreateTask = false; onTaskCreated() }
         }) { draft in
-            TaskEditorView(draft: draft, groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
-                let saved = taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID)
+            TaskEditorView(draft: draft, plan: taskStore.plan(for: draft.planID), groups: taskStore.groups, onSave: { title, description, groupID, reminder, progressID in
+                let saved = taskStore.add(title: title, description: description, groupID: groupID, reminder: reminder, progressMarkerID: progressID, planID: draft.planID)
                 didCreateTask = saved
                 return saved
             }, onCreateGroup: { taskStore.createGroup(named: $0) })
@@ -105,7 +107,18 @@ struct TaskListView: View {
 
     }
 
+    @ViewBuilder
     private var taskScrollView: some View {
+        if let onScrollOffset {
+            taskScrollContent.modifier(TaskScrollObserver { offset in
+                if draggedTaskID == nil { onScrollOffset(offset) }
+            })
+        } else {
+            taskScrollContent
+        }
+    }
+
+    private var taskScrollContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 if let plan {
@@ -147,13 +160,9 @@ struct TaskListView: View {
             }
             .padding(16)
             .padding(.bottom, plan == nil ? 92 : 0)
-            .background(TaskScrollContentReader())
+            .background { if onScrollOffset != nil { TaskScrollContentReader() } }
             .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: taskStore.taskRevision)
         }
-        .modifier(TaskScrollObserver { offset in
-            guard draggedTaskID == nil else { return }
-            onScrollOffset(offset)
-        })
         .accessibilityIdentifier("taskList.\(tab.rawValue)")
         .id(tab)
     }

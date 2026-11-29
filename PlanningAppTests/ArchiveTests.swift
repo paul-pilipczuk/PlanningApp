@@ -194,6 +194,28 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNotNil(original.groupID)
     }
 
+    func testCopyOfArchivedPlanTaskStartsAtItsPlansFirstStage() throws {
+        let first = ProgressMarker(label: "Pitch")
+        let last = ProgressMarker(label: "Proofread")
+        let plan = TaskPlan(title: "Publication", workflow: ProgressConfiguration(isEnabled: true, markers: [first, last]))
+        let original = TaskItem(title: "Review draft", isCompleted: true, archivedAt: Date(),
+                                progressMarkerID: last.id, planID: plan.id)
+        var data = PlanningData(tasks: [original], groups: [])
+        data.plans = [plan]
+        let store = TaskStore(sampleData: data)
+
+        let draft = original.newTaskDraft(in: store.groups)
+        XCTAssertEqual(draft.planID, plan.id)
+        XCTAssertNil(draft.progressMarkerID)
+        XCTAssertTrue(store.add(title: draft.title, description: draft.description, groupID: draft.groupID,
+                                reminder: draft.reminder, progressMarkerID: draft.progressMarkerID, planID: draft.planID))
+        let copy = try XCTUnwrap(store.activePlanSections(for: plan).first?.tasks.first)
+        XCTAssertNotEqual(copy.id, original.id)
+        XCTAssertEqual(copy.progressMarkerID, first.id)
+        XCTAssertEqual(store.archivedTasks, [original])
+        XCTAssertTrue(store.standaloneTasks.isEmpty)
+    }
+
     func testCompletedCopyLeavesOriginalCompletedAndAddsActiveVariation() throws {
         let original = TaskItem(title: "Finished plan", description: "Reuse these details", isCompleted: true)
         let store = TaskStore(sampleData: PlanningData(tasks: [original], groups: []))

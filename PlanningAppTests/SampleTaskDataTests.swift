@@ -156,6 +156,24 @@ final class SampleTaskDataTests: XCTestCase {
         }
     }
 
+    func testRepeatedCompletedPlanSectionReadsPerformance() {
+        let plan = TaskPlan(title: "Publication")
+        var data = performanceData()
+        data.plans = [plan]
+        for index in data.tasks.indices {
+            data.tasks[index].isCompleted = true
+            data.tasks[index].planID = plan.id
+        }
+        let store = TaskStore(sampleData: data)
+        let expected = store.activePlanSections(for: plan).count
+        XCTAssertEqual(expected, plan.workflow.markers.count)
+        measure(metrics: [XCTClockMetric()]) {
+            for _ in 0..<100 {
+                XCTAssertEqual(store.activePlanSections(for: plan).count, expected)
+            }
+        }
+    }
+
     private func progressPerformanceData() -> PlanningData {
         var data = performanceData()
         data.progressConfiguration.isEnabled = true
