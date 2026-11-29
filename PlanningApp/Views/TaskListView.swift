@@ -654,9 +654,10 @@ private struct TaskRow: View {
     private var taskContent: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(task.title).strikethrough(task.isCompleted)
-                .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
+                .foregroundStyle(.primary)
             if !task.description.isEmpty {
-                Text(task.description).lineLimit(1).font(.subheadline).foregroundStyle(.secondary)
+                Text(task.description).lineLimit(1).font(.subheadline)
+                    .foregroundStyle(Color.primary.opacity(0.8))
             }
         }
         .frame(maxWidth: .infinity, minHeight: max(TaskCardMetrics.minimumContentHeight, minimumContentHeight), alignment: .leading)
@@ -686,6 +687,7 @@ private struct TaskPressSurface: UIViewRepresentable {
         let view = UIView()
         let coordinator = context.coordinator
         let press = UILongPressGestureRecognizer(target: coordinator, action: #selector(Coordinator.press(_:)))
+        press.delegate = coordinator
         press.minimumPressDuration = 0.35
         let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tap))
         tap.require(toFail: press)
@@ -700,7 +702,14 @@ private struct TaskPressSurface: UIViewRepresentable {
         view.isUserInteractionEnabled = enabled
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // At accessibility text sizes the large content viewer also monitors holds.
+        // Let both recognize a hold on task text while keeping scrolling exclusive.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            otherGestureRecognizer is UILongPressGestureRecognizer
+        }
+
         var surface: TaskPressSurface
         private var origin: CGPoint?
         private var moving = false

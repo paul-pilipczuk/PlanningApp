@@ -67,7 +67,7 @@ struct FloatingNavigationBar: View {
                     .font(.system(size: 21, weight: .medium))
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(tab.title)
-                        .font(.caption2.weight(.medium))
+                        .font(.caption2.weight(.semibold))
                         .lineLimit(1)
                 }
             }
@@ -101,7 +101,8 @@ struct FloatingControlSurface<Surface: Shape>: ViewModifier {
         } else if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(interactive), in: shape)
         } else {
-            content.background(.regularMaterial, in: shape)
+            content.background(.thickMaterial, in: shape)
+                .background(.background.opacity(0.85), in: shape)
                 .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
         }
     }
