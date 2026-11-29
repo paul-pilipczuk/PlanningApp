@@ -7,7 +7,6 @@ struct FloatingNavigationBar: View {
     let onExpand: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -48,8 +47,7 @@ struct FloatingNavigationBar: View {
                 }
             }
             .frame(width: isCollapsed ? 60 : layout.containerWidth, height: isCollapsed ? 60 : 72)
-            .modifier(FloatingControlSurface(opaque: reduceTransparency))
-            .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+            .modifier(FloatingControlSurface(shape: Capsule(), interactive: isCollapsed))
             .frame(maxHeight: .infinity, alignment: .bottom)
             .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86), value: isCollapsed)
         }
@@ -69,11 +67,11 @@ struct FloatingNavigationBar: View {
                     .font(.system(size: 21, weight: .medium))
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(tab.title)
-                        .font(.caption2.weight(.medium))
+                        .font(.caption2.weight(.semibold))
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(selectedTab == tab ? Color.primary : Color.secondary)
+            .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Capsule())
 
@@ -88,24 +86,24 @@ struct FloatingNavigationBar: View {
     }
 }
 
-struct FloatingControlSurface: ViewModifier {
-    let opaque: Bool
-    var isInteractive = false
+/// The system supplies the Clear/Tinted treatment of regular glass on iOS 26.
+struct FloatingControlSurface<Surface: Shape>: ViewModifier {
+    let shape: Surface
+    var interactive = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if opaque {
-            content.background(Color(uiColor: .secondarySystemBackground), in: Capsule())
-                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5) }
+        if reduceTransparency || contrast == .increased {
+            content.background(Color(uiColor: .secondarySystemBackground), in: shape)
+                .overlay { shape.stroke(Color(uiColor: .separator), lineWidth: 1).allowsHitTesting(false) }
         } else if #available(iOS 26.0, *) {
-            if isInteractive {
-                content.glassEffect(.regular.interactive(), in: Capsule())
-            } else {
-                content.glassEffect(.regular, in: Capsule())
-            }
+            content.glassEffect(.regular.interactive(interactive), in: shape)
         } else {
-            content.background(.ultraThinMaterial, in: Capsule())
-                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5) }
+            content.background(.thickMaterial, in: shape)
+                .background(.background.opacity(0.85), in: shape)
+                .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
         }
     }
 }

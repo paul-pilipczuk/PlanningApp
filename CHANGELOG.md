@@ -2,6 +2,15 @@
 
 All notable user-facing changes to this project are documented here.
 
+## [0.6.3] - 2026-11-28
+
+- Follow system appearance and Liquid Glass preferences on floating controls. Restore tab positions and reveal navigation at the top of each list.
+- Scroll from active task text, hold to drag, or move a task using its ellipsis menu and accessibility actions.
+- Confirm draft dismissal, edit group and label names within one sheet, and label the Description field for VoiceOver.
+- Show named task stages, enlarge the revealed Delete target and give large-text titles the full row width.
+- Keep failed reminders available to retry after relaunch, explain when a reminder needs saving, and open the relevant task from a notification after the current draft closes.
+- Add a checklist app icon. See the [0.6.3 release notes](docs/RELEASE_0.6.md#v0-6-3) for validation.
+
 ## [0.6.2] - 2026-11-18
 
 - Match empty Active group and progress drop areas to standard task-card heights, including shared Dynamic Type scaling.

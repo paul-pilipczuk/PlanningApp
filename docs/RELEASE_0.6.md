@@ -4,6 +4,8 @@ The 0.6 series improves task usability and introduces optional task progress. Th
 
 ## Versions
 
+- [0.6.3 — Adaptive controls and task usability](#v0-6-3)
+- [0.6.2 — Easier drops and lighter dragging](#v0-6-2)
 - [0.6.1 — iOS 17 drag geometry](#v0-6-1)
 - [0.6.0 — Task usability and optional progress](#v0-6-0)
 
@@ -303,3 +305,49 @@ The initial current-iOS run passed 41/43 cases; two ordinary Completed scrolling
 Artifacts: `/tmp/planning-062-current-ui.xcresult`, `/tmp/planning-062-scroll-isolated.xcresult`, `/tmp/planning-062-scroll-baseline.xcresult`, `/tmp/planning-062-scroll-baseline-repeated.xcresult`, `/tmp/planning-062-narrowed-scroll.xcresult`, `/tmp/planning-062-scroll-trace.xcresult`, `/tmp/planning-062-scroll-geometry.log` and `/tmp/planning-062-scroll-trace-attachments/`. A subsequent serial verification was interrupted to split final navigation, progress and usability classes across isolated simulators; that interrupted bundle is not counted as a passing suite.
 
 Earlier passing unit/build evidence remains at `/tmp/planning-062-release-unit.xcresult` and `/tmp/planning-062-release.log`; the table uses the final uninstrumented source checks. Pushed-head subagent reviews covered rendering/gesture behavior, data/rollback/reminder invariants and test/evidence quality. They found no blocking source issue, requested the now-passing stationary long-press coverage, and corrected stale empty-target wording. The PR records the final reviewed head before its matching-head squash merge.
+
+
+<a id="v0-6-3"></a>
+
+## 0.6.3 — Adaptive controls and task usability
+
+November 28–29, 2026 · Version 0.6.3, build 17 · [PR #12](https://github.com/paul-pilipczuk/PlanningApp/pull/12)
+
+The [0.6.2 interface review](UI_DESIGN_REVIEW.md) records the starting behavior. This patch applies its recommendations and uses the iPhone’s global Liquid Glass treatment on navigation, Add, keyboard dismissal and the floating status message. Task cards retain their content background. Regular glass is available on iOS 26. Reduce Transparency and Increase Contrast request solid surfaces, and earlier systems use a thick system material over a semantic background. [Apple’s Liquid Glass settings](https://support.apple.com/guide/iphone/iphd6804774e/ios) · [Apple’s SwiftUI material guidance](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)
+
+### Behavior
+
+- New installations follow the system appearance. Each of the four tabs retains its list position, and scrolling to the top expands navigation.
+- A quick swipe scrolls Active. A hold followed by movement reorders or transfers a task. Both the ellipsis menu and assistive technologies can move a task one position within its group and stage.
+- Dirty task, copy and label drafts offer Keep Editing and Discard Changes. New group and label-name editors open within their parent sheets. The Description field exposes its own accessibility label.
+- Large-text task titles use the full row width. Task cards display a named stage, and the revealed Active Delete action has a 44-point minimum label height.
+- Denied permission and other scheduling errors keep the saved task and expose recovery actions after relaunch. Retry uses the saved reminder. When enabling a reminder in a draft with permission denied, Open Settings and then save the draft. Notification taps open the referenced task after any open editor closes.
+- An original checklist icon identifies Planning on the Home Screen and in notifications.
+
+### Validation
+
+| Check | Result |
+| --- | --- |
+| iPhone 17 Pro, iOS 26.5 | 81 unit tests passed. All 46 UI scenarios passed across the full run and focused reruns. |
+| iPhone SE (3rd generation), iOS 17.2 | 81 unit tests passed. All 26 selected UI scenarios passed across the initial run and focused reruns. |
+| Release build, iPhone device SDK | Built with signing disabled. |
+
+The initial runs included simulator event timeouts. On the SE, a scrolled task test needed to bring its target into view. A separate large-text failure reproduced at the lower edge of an empty stage. The system large-content viewer and the task recognizer both observe long presses. Allowing simultaneous long presses restored that drop while the quick swipe, deliberate reorder, horizontal actions and tab restoration continued to pass on both runtimes. The one-position move also preserves legacy group and stage references in General.
+
+On the SE, the empty Description field exposed its label. In the long Completed fixture, the contrast audit still flagged light tab captions and row text underneath the floating bar. With just three completed tasks, the row warnings disappeared while the three unselected Light captions still triggered warnings. Sampling the 5th and 95th percentile relative luminances inside each caption gave ratios of 12.6–17.9:1 in Light and 9.8–15.3:1 in Dark. These measurements describe these captures only.
+
+The matched Debug scroll check used the same iPhone 17 Pro simulator, bundled sample list, swipe and navigation expansion over three measured launches per build. Mean elapsed time went from 3.164 s on 0.6.2 to 3.588 s on 0.6.3. Mean app CPU time rose from 3.462 s to 3.852 s. Patch elapsed samples ranged from 2.602 s to 4.082 s. The workflow includes UI automation and system animations. The separate cold-collection and repeated-read benchmarks also passed on both runtimes.
+
+### Reminder recovery follow-up
+
+A scheduling result updates the last committed snapshot, preserving any in-flight drag preview. Completion, deletion and disabling a reminder clear its failure in the same atomic save as the task change. Existing snapshots with no recovery information still load.
+
+The follow-up passed all 84 unit tests and both reminder UI regressions on the iPhone SE (iOS 17.2) and iPhone 17 Pro (iOS 26.5) simulators. The routing test backgrounds a dirty draft, injects a sample reminder, keeps editing, then discards the draft and verifies the destination tab and task title. The unsigned iPhone Release build passed.
+
+The broader iOS 26.5 UI run exposed a timing problem in the brief archive-feedback check. It read the message successfully, then queried its frame after the three-second display interval. The revised test compares the message, header and navigation frames from one accessibility snapshot. It passed three consecutive runs on iOS 26.5 and one on the SE.
+
+A matched Debug fixture on the iPhone SE simulator (iOS 17.2) counted snapshot writes for one task. Both revisions wrote once to add it. The previous build made no further writes and lost the failure on cold reopen. The fix wrote once when scheduling failed and once when retry succeeded. A retry with the same failure and 50 repeated issue reads added zero writes. These counts measure persistence behavior.
+
+### Phone checks
+
+On a smaller supported iPhone, compare scrolling, long-press dragging and tab restoration with Low Power Mode off and on. Check the floating controls over long lists in both Clear and Tinted on a supported OS, then with Reduce Transparency and Increase Contrast. With VoiceOver, read an empty description and reorder a task using its actions. Deny notification permission, enable it in Settings, retry, and open a delivered reminder from the Lock Screen while a draft is open.

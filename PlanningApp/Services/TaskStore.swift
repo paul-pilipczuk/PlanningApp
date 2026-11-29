@@ -3,7 +3,7 @@ import Foundation
 
 @MainActor
 protocol TaskNotificationScheduling: AnyObject {
-    func schedule(for task: TaskItem) async
+    func schedule(for task: TaskItem) async throws
     func cancel(for taskID: UUID)
 }
 
@@ -31,7 +31,6 @@ final class TaskStore: ObservableObject {
             cachedActiveRows = nil
             cachedActiveGroups.removeAll(keepingCapacity: false)
             cachedProgressMarkers = nil
-            cachedProgressPositions = nil
             taskRevision &+= 1
         }
     }
@@ -39,6 +38,8 @@ final class TaskStore: ObservableObject {
     private(set) var taskRevision: UInt64 = 0
     @Published private(set) var hasLoadFailure = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var reminderIssues: [UUID: ReminderIssue] = [:]
+    @Published var reminderNoticeID: UUID?
     @Published var feedbackMessage: String?
 
     private let storageURL: URL?
@@ -60,7 +61,6 @@ final class TaskStore: ObservableObject {
     }
     private var cachedActiveGroups: [ActiveLane: [TaskItem]] = [:]
     private var cachedProgressMarkers: [UUID: ProgressMarker]?
-    private var cachedProgressPositions: [UUID: Int]?
     private var cachedGroupNames: [UUID: String]?
     var isSampleData: Bool { storageURL == nil }
 
@@ -170,15 +170,20 @@ final class TaskStore: ObservableObject {
         if let cachedActiveRows { return cachedActiveRows }
         var rows: [ActiveTaskRow] = []
         rows.reserveCapacity(incompleteTasks.count + groups.count + 1)
+        func appendLane(_ tasks: [TaskItem]) {
+            for (index, task) in tasks.enumerated() {
+                rows.append(.task(task, canMoveUp: index > 0, canMoveDown: index + 1 < tasks.count))
+            }
+        }
         for section in activeSections {
             rows.append(.group(section.group, isEmpty: section.tasks.isEmpty))
             if progressConfiguration.isEnabled {
                 for progress in section.progressSections {
                     rows.append(.progress(groupID: section.id, marker: progress.marker, isEmpty: progress.tasks.isEmpty))
-                    for task in progress.tasks { rows.append(.task(task)) }
+                    appendLane(progress.tasks)
                 }
             } else {
-                for task in section.tasks { rows.append(.task(task)) }
+                appendLane(section.tasks)
             }
         }
         if !activeSections.contains(where: { $0.group == nil }) { rows.append(.group(nil, isEmpty: true)) }
@@ -227,15 +232,6 @@ final class TaskStore: ObservableObject {
     func progressMarker(for task: TaskItem) -> ProgressMarker {
         if let id = task.progressMarkerID, let marker = progressMarkersByID[id] { return marker }
         return progressConfiguration.markers[0]
-    }
-
-    func progressFraction(for task: TaskItem) -> Double {
-        if task.isCompleted { return 1 }
-        if cachedProgressPositions == nil {
-            cachedProgressPositions = Dictionary(uniqueKeysWithValues: progressConfiguration.markers.enumerated().map { ($0.element.id, $0.offset) })
-        }
-        let index = cachedProgressPositions?[progressMarker(for: task).id] ?? 0
-        return Double(index) / Double(progressConfiguration.markers.count)
     }
 
     private var progressMarkersByID: [UUID: ProgressMarker] {
@@ -322,7 +318,6 @@ final class TaskStore: ObservableObject {
         invalidateTaskCollections()
         cachedGroupNames = nil
         cachedProgressMarkers = nil
-        cachedProgressPositions = nil
     }
 
     private func invalidateTaskCollections() {
@@ -364,7 +359,7 @@ final class TaskStore: ObservableObject {
             guard progressMarkersByID[progressMarkerID] != nil else { return false }
             candidate[index].progressMarkerID = progressMarkerID
         }
-        guard commit(candidate, groups: groups) else { return false }
+        guard commit(candidate, groups: groups, clearingIssueFor: reminder.isEnabled ? nil : taskID) else { return false }
         if needsReminderUpdate { reconcileReminder(for: taskID) }
         return true
     }
@@ -379,7 +374,7 @@ final class TaskStore: ObservableObject {
     @discardableResult
     func delete(taskID: UUID) -> Bool {
         guard tasks.contains(where: { $0.id == taskID }) else { return false }
-        guard commit(tasks.filter { $0.id != taskID }, groups: groups) else { return false }
+        guard commit(tasks.filter { $0.id != taskID }, groups: groups, clearingIssueFor: taskID) else { return false }
         reconcileReminder(for: taskID)
         feedbackMessage = "Task deleted"
         return true
@@ -413,7 +408,7 @@ final class TaskStore: ObservableObject {
         guard let index = tasks.firstIndex(where: { $0.id == taskID }), !tasks[index].isArchived else { return false }
         var candidate = tasks
         candidate[index].isCompleted.toggle()
-        guard commit(candidate, groups: groups) else { return false }
+        guard commit(candidate, groups: groups, clearingIssueFor: candidate[index].isCompleted ? taskID : nil) else { return false }
         reconcileReminder(for: taskID)
         return true
     }
@@ -450,6 +445,20 @@ final class TaskStore: ObservableObject {
         if persist { return commit(candidate, groups: groups) }
         tasks = candidate
         return true
+    }
+
+    func moveOnePosition(_ task: TaskItem, down: Bool) {
+        guard let source = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        let current = tasks[source]
+        let marker = progressConfiguration.isEnabled ? progressMarker(for: current).id : nil
+        let lane = displayedActiveTasks(in: displayGroupID(for: current), progressMarkerID: marker)
+        guard let index = lane.firstIndex(where: { $0.id == current.id }) else { return }
+        let neighbor = index + (down ? 1 : -1)
+        guard lane.indices.contains(neighbor),
+              let destination = tasks.firstIndex(where: { $0.id == lane[neighbor].id }) else { return }
+        var candidate = tasks
+        candidate.swapAt(source, destination)
+        _ = commit(candidate, groups: groups)
     }
 
     /// An explicit section drop changes progress and order in the same candidate save.
@@ -522,6 +531,8 @@ final class TaskStore: ObservableObject {
             groups = data.groups
             if progressConfiguration != data.progressConfiguration { progressConfiguration = data.progressConfiguration }
             savedData = data
+            reminderIssues = data.reminderIssues
+            reminderNoticeID = data.reminderIssues.isEmpty ? nil : tasks.first { data.reminderIssues[$0.id] != nil }?.id
             hasLoadFailure = false
             errorMessage = nil
         } catch {
@@ -530,15 +541,17 @@ final class TaskStore: ObservableObject {
         }
     }
 
-    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil) -> Bool {
+    private func commit(_ candidate: [TaskItem], groups candidateGroups: [TaskGroup], progress: ProgressConfiguration? = nil, clearingIssueFor id: UUID? = nil) -> Bool {
         guard !hasLoadFailure else { return false }
         let configuration = progress ?? progressConfiguration
-        let snapshot = PlanningData(tasks: candidate, groups: candidateGroups, progressConfiguration: configuration)
+        var snapshot = PlanningData(tasks: candidate, groups: candidateGroups, progressConfiguration: configuration)
+        snapshot.reminderIssues = reminderIssues
+        if let id { snapshot.reminderIssues.removeValue(forKey: id) }
         do {
-            if let storageURL {
-                let bytes = try JSONEncoder().encode(snapshot)
-                try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try write(bytes, storageURL)
+            try persist(snapshot)
+            if let id, reminderIssues[id] != nil {
+                reminderIssues.removeValue(forKey: id)
+                if reminderNoticeID == id { reminderNoticeID = nil }
             }
             if tasks != candidate { tasks = candidate }
             if groups != candidateGroups { groups = candidateGroups }
@@ -549,6 +562,36 @@ final class TaskStore: ObservableObject {
         } catch {
             errorMessage = "Your change couldn’t be saved. Your saved plans are unchanged. Please try again."
             return false
+        }
+    }
+
+    func retryReminder(for id: UUID) { reconcileReminder(for: id) }
+
+    func waitForReminder(for id: UUID) async { await reminderOperations[id]?.value }
+
+    private func persist(_ snapshot: PlanningData) throws {
+        guard let storageURL else { return }
+        let bytes = try JSONEncoder().encode(snapshot)
+        try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try write(bytes, storageURL)
+    }
+
+    private func recordReminderIssue(_ issue: ReminderIssue?, for id: UUID) {
+        if reminderIssues[id] != issue { reminderIssues[id] = issue }
+        if issue != nil { reminderNoticeID = id }
+        else if reminderNoticeID == id { reminderNoticeID = nil }
+
+        // A scheduling result can arrive during a drag. Write only committed task order.
+        let failureMessage = "Your task is saved, but its reminder status couldn’t be saved."
+        guard !hasLoadFailure, savedData.reminderIssues[id] != issue || errorMessage == failureMessage else { return }
+        var snapshot = savedData
+        snapshot.reminderIssues = reminderIssues
+        do {
+            try persist(snapshot)
+            savedData = snapshot
+            if errorMessage == failureMessage { errorMessage = nil }
+        } catch {
+            errorMessage = failureMessage
         }
     }
 
@@ -566,7 +609,15 @@ final class TaskStore: ObservableObject {
             guard !Task.isCancelled, let current = self?.tasks.first(where: { $0.id == id }), current.title == task.title,
                   current.reminder == task.reminder, current.isCompleted == task.isCompleted,
                   current.isArchived == task.isArchived else { return }
-            await notifications.schedule(for: current)
+            do {
+                try await notifications.schedule(for: current)
+                guard !Task.isCancelled else { return }
+                self?.recordReminderIssue(nil, for: id)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.recordReminderIssue((error as? ReminderIssue) ?? .unavailable, for: id)
+            }
+            self?.reminderOperations.removeValue(forKey: id)
         }
     }
 

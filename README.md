@@ -20,41 +20,45 @@ This does not claim to solve every accessibility need. It is a foundation intend
 
 | Action | Result |
 | --- | --- |
-| Tap unused space in the plan list | Opens the new-task sheet |
+| Tap the empty Active page or the space below its last group | Opens the new-task sheet |
 | Enter a task title, optional group and description, then tap **Add** | Saves a task on the device |
 | Tap a task’s completion circle | Marks it complete or incomplete |
 | Tap task text | Opens task details without changing completion |
-| Long-press a task, tap an Active cog, or choose Edit from Completed’s ellipsis menu | Opens task details, including description, group, and reminders |
-| Swipe left on an active task | Replaces its cog with a Delete button |
+| Hold a task without moving, or choose Edit from its ellipsis menu | Opens task details, including description, group, and reminders |
+| Swipe left on an active task | Reveals a Delete button |
 | Remove a completed task | Offers Archive or confirmed permanent deletion |
 | Copy a completed or archived task | Opens a prefilled new task; Add selects Active and Cancel retains the original page/scroll |
 | Restore an archived task | Returns it to Completed without restarting reminders |
-| Press and hold a task | Lifts it above the list while nearby tasks preview their new positions |
+| Hold Active task text, then drag | Lifts the task and previews its new position |
 | Enable notifications | Chooses daily or weekly frequency, weekday for weekly reminders, time, and whether to repeat until completion |
 
 When Active is empty, the whole content area opens a new task, as does the Active heading or its Add button. The empty state has a short instruction without an illustration or a duplicate Add button. Navigation remains available.
 
+Swiping down or choosing Cancel with a changed task or label draft offers Keep Editing and Discard Changes. Group and label names are edited within the same navigation stack.
+
 In the task editor, Title’s **Done** key dismisses the keyboard without saving. The keyboard-down control above the keyboard also dismisses it while editing a multiline description. Choose **New group** inside the Group selector to create and select a group; cancelling that form preserves the previous selection. Groups are saved immediately, so cancelling the task does not remove a newly created group.
 
-The floating bottom bar has four destinations: **Active**, **Completed**, **Archived**, and **Settings**. Active shows grouped unfinished plans; Completed shows finished plans with a checkmark, strikethrough text, reduced emphasis, and an ellipsis menu for Edit, Copy, Archive, and Delete. Archived holds completed tasks you choose to keep, with saved details, restoration to Completed, Copy into a prefilled new task, and confirmed permanent deletion.
+The floating bottom bar has four destinations: **Active**, **Completed**, **Archived**, and **Settings**. Active shows grouped unfinished plans; Completed shows finished plans with a checkmark, strikethrough text and an ellipsis menu for Edit, Copy, Archive, and Delete. Archived holds completed tasks you choose to keep, with saved details, restoration to Completed, Copy into a prefilled new task, and confirmed permanent deletion.
 
-Scrolling down through Active, Completed, Archived, or Settings collapses the bar into a circle at the bottom left. Tap that circle to expand navigation. It stays collapsed when scrolling back up; selecting another tab expands it and starts that list at the top. The bar overlays the list without changing its viewport; end padding lets the last task scroll above it. The bar stays anchored while switching tabs, and the selection highlight slides between destinations.
+Scrolling down through Active, Completed, Archived, or Settings collapses the bar into a circle at the bottom left. Tap the circle or scroll back to the top to reveal the tabs. Each tab remembers its scroll position when you switch away and return. The bar overlays the list without changing its viewport; end padding lets the last task scroll above it. The bar stays anchored while switching tabs, and the selection highlight slides between destinations.
+
+On iOS 26, the navigation bar, Add button, keyboard-dismiss button and floating status control use regular system Liquid Glass. On versions that offer Clear and Tinted, choose the look in iPhone Settings under Display & Brightness → Liquid Glass. Reduce Transparency and Increase Contrast use solid control backgrounds. Earlier supported iOS versions use a system material.
 
 Large page headings transition to compact titles after scrolling and return to their large size near the top. The circular Add task button stays aligned with Active in both sizes. All tabs share the same heading treatment, with a soft material fade beneath compact titles and hidden scroll indicators.
 
 Collapse requires actual scrollable content. A short Completed list or Settings page can fit entirely on screen and keep the bar expanded. Archived uses the same scrolling and compact-heading behavior as the other pages. The Demo scheme includes enough completed tasks to exercise scrolling.
 
-Settings offers **System**, **Light**, and **Dark** appearance, **Keep navigation expanded**, **Haptic feedback**, notification permission status, and version/build information. Dark is the initial default; your choice applies to sheets and navigation and survives relaunch. The app retains its rounded task rows and familiar system controls in both appearances.
+Settings offers **System**, **Light**, and **Dark** appearance, **Keep navigation expanded**, **Haptic feedback**, notification permission status, and version/build information. New installations follow the iPhone’s appearance. Explicit choices apply to sheets and navigation and survive relaunch. The app retains its rounded task rows and familiar system controls in both appearances.
 
-Task progress is optional and starts disabled. Enable **Task progress** in Settings to expand **To do** and **In progress**. **Edit labels** supports adding, renaming, removing, and reordering labels. The saved order applies within every Active task group, including General; the first label starts new tasks. Keep at least one label. Removing a used label moves its tasks to the first remaining label after Save; Cancel discards draft changes.
+Task progress is optional and starts disabled. Enable **Task progress** in Settings to expand **To do** and **In progress**. **Edit labels** supports adding, renaming, removing, and reordering labels. The saved order applies within every Active task group, including General; the first label starts new tasks. Keep at least one label. Removing a used label moves its tasks to the first remaining label after Save. Dismissal asks before discarding draft changes.
 
-Enabled task cards show a slim progress bar without repeating their section label. Task details use a stepped slider between labels. Dragging into another progress subgroup changes the task’s label; dragging within a subgroup keeps manual order. Subgroups are lightly indented within each task group. Dropping onto another task-group heading preserves progress, while dropping into its progress subgroup applies that label. Empty groups and General can receive tasks. Transfers apply together on release to keep drop targets steady. Progress does not complete a task: the completion circle remains separate, and only actual completion fills the bar. The bar represents label position without estimating work or time. Disabling progress hides the controls and retains assignments for later use. Copy starts a new task at the starting label; completion/archive/restore retain the original task’s marker.
+Enabled task cards show the name of their current stage. Task details use a stepped slider between labels. Dragging into another progress subgroup changes the task’s label; dragging within a subgroup keeps manual order. Subgroups are lightly indented within each task group. Dropping onto another task-group heading preserves progress, while dropping into its progress subgroup applies that label. Empty groups and General can receive tasks. Transfers apply together on release to keep drop targets steady. The completion circle marks work complete independently of the stage. Disabling progress hides the controls and retains assignments for later use. Copy starts a new task at the starting label; completion/archive/restore retain the original task’s marker.
 
 Empty group and progress drop areas share a standard task card's minimum height and text-size scaling, making the full destination easier to reach. Populated headings remain compact. Drag-preview movement updates its own view while actual ordering and destination changes still update the task list.
 
 Successful archive/restore/delete actions show a short status message above navigation, clearing after three seconds (six with VoiceOver). Tap it to dismiss sooner. Save errors remain visible and wrap fully. Messages do not shift the page header or navigation.
 
-A vertical drag beginning on active task text can reorder it within its task group; scrolling in the list margin moves that list. Completed rows scroll normally. Reordering does not collapse navigation.
+Swipe vertically on a task to scroll. Hold Active task text before dragging to reorder or transfer it. The ellipsis menu also offers Move up and Move down within the current group and stage. At accessibility text sizes, the task title gets the full width above the row controls.
 
 Completing a task moves it to Completed; marking it active returns it to its group. Completing a task cancels its pending reminder. Marking it incomplete schedules the reminder again if it remains enabled.
 
@@ -63,6 +67,8 @@ Completing a task moves it to Completed; marking it active returns it to its gro
 Task data, archives, progress labels, and assignments are stored together locally as a versioned JSON snapshot in the app’s Application Support directory. Older supported snapshots migrate when saved. Load failures protect the existing file; failed saves leave the saved tasks unchanged. The app does not send task content off the phone.
 
 Reminders use `UNUserNotificationCenter`, Apple’s local-notification API. When notifications are enabled for a task, iOS asks for permission. A daily reminder repeats each day at the selected time; a weekly reminder repeats on the chosen weekday and time. If **Repeat until done** is turned off, only the next matching notification is scheduled.
+
+A failed reminder leaves the task saved. Its Retry action survives relaunch. If a new or changed reminder needs permission, choose Open Settings, then save the task to apply the reminder. Tapping a delivered reminder opens its task once any existing editor is closed.
 
 Because notifications are local, test them on a physical iPhone as well as the Simulator. Delivery timing and notification permission are ultimately controlled by iOS.
 
@@ -91,23 +97,29 @@ PlanningApp/
 │   ├── AppPreferences.swift           # Persisted app preferences
 │   ├── AppAppearance.swift            # System, Light, and Dark preferences
 │   ├── FloatingNavigationState.swift  # Tabs and scroll-collapse rules
-│   └── TaskItem.swift                 # Task, group, and reminder data
+│   ├── TaskItem.swift                 # Task, group, and reminder data
+│   └── TaskProgress.swift             # Ordered progress labels and their configuration
 ├── Services/
 │   ├── NotificationManager.swift      # Local notification scheduling
 │   ├── SampleTaskData.swift           # Bundled demonstration data
 │   └── TaskStore.swift                # On-device JSON persistence
 ├── Views/
-│   ├── AddTaskView.swift              # Unified create/details editor
+│   ├── AddTaskView.swift              # TaskEditorView for add, edit and copy, plus New group
 │   ├── PlanningRootView.swift         # Four-tab app shell
 │   ├── FloatingNavigationBar.swift    # Expanding floating navigation
 │   ├── ArchiveView.swift              # Archived task list and read-only details
 │   ├── AppSettingsView.swift          # Appearance, interaction, permissions, and About
+│   ├── NotificationSettingsView.swift # ReminderScheduleFields used in the task editor
+│   ├── TaskProgressSettingsView.swift # Label editors, task slider and card indicator
+│   ├── TaskRemovalButton.swift        # Revealed Delete and Remove actions
 │   ├── TaskScrollObserver.swift       # iOS 17+ scroll reporting
 │   └── TaskListView.swift             # Active and completed lists
 ├── Resources/
 │   └── SampleTasks.json               # Active, completed, and archived samples
 └── PlanningApp.swift                   # App entry point
 ```
+
+Start at `PlanningRootView` to trace a destination. Task renaming and reminder editing both run through `TaskEditorView`. The standalone `RenameTaskView` and `NotificationSettingsView` have no callers in the current app.
 
 ### Try the sample tasks
 
@@ -122,7 +134,7 @@ xcodebuild test -project PlanningApp.xcodeproj -scheme PlanningApp \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
 ```
 
-Use a simulator name installed on your Mac. [The 0.6 release notes](docs/RELEASE_0.6.md#v0-6-0) record implemented behavior, validation evidence, and device checks.
+Use a simulator name installed on your Mac. [The 0.6.3 release notes](docs/RELEASE_0.6.md#v0-6-3) record shipped behavior, validation evidence, and device checks.
 
 See [performance notes and the phone comparison steps](docs/PERFORMANCE.md) for the separate optimization follow-up.
 
@@ -131,6 +143,7 @@ Additional project documents:
 - Release history lives in one document per minor series: [0.4](docs/RELEASE_0.4.md), [0.5](docs/RELEASE_0.5.md), and [0.6](docs/RELEASE_0.6.md). Each patch has its own version section; add future patch notes to the matching series document.
 
 - [Interface conventions](docs/UX_CONVENTIONS.md) define action wording, text layout, and shared page behavior.
+- [The 0.6.2 interface review](docs/UI_DESIGN_REVIEW.md) maps the live screens and records proposed patch changes with simulator evidence and Apple design guidance.
 
 - `TESTINGMETHODOLOGY.md` defines the tests-first, TDD, BDD, and release-validation approach.
 - `InternalDocs/IMPLEMENTATION_PLAN.md` explains the original intentionally lean scope.
@@ -146,15 +159,15 @@ The app deliberately keeps its architecture simple:
 - SwiftUI views receive the store through `@EnvironmentObject` and keep sheet presentation state locally with `@State`.
 - `NotificationManager` owns notification permission, scheduling, and cancellation, keeping platform APIs out of the views.
 
-The app defaults to dark appearance and stores appearance and interaction preferences in a typed `AppPreferences` owner backed by UserDefaults; the root applies `preferredColorScheme` across the app. It is intentionally a focused iPhone experience rather than a broad, multi-platform product.
+The app defaults to the system appearance and stores appearance and interaction preferences in a typed `AppPreferences` owner backed by UserDefaults; the root applies `preferredColorScheme` across the app. It is intentionally a focused iPhone experience rather than a broad, multi-platform product.
 
 ## UX and accessibility checklist
 
 The current implementation is designed around these baseline checks:
 
 - A first-time user sees a clear empty state and an instruction for adding a task.
-- Primary actions live where users expect them: completion on the left and settings on the right.
-- Each task action has an accessibility label, including the completion area and task-details cog.
+- The leading circle changes completion. Task text opens details. The trailing ellipsis offers task actions.
+- Each task action has an accessibility label, including the completion area and task-action menu.
 - System controls and font styles support Dynamic Type. At accessibility text sizes the bottom bar uses icons with full VoiceOver labels and the system large-content viewer.
 - The navigation circle is 60 points wide; tab targets are at least 44 points. VoiceOver keeps the bar expanded.
 - Reduce Motion uses a short transition for navigation; Reduce Transparency uses an opaque bar surface.
@@ -167,11 +180,10 @@ Before calling this production-ready, test it with VoiceOver, larger accessibili
 
 The code intentionally leaves room for exploration rather than hiding everything behind frameworks. Good next experiments include:
 
-1. Move tasks between groups by dragging (planned for 0.3.0).
-2. Add a due date to `TaskItem`.
-3. Support task filters without losing the simple default screen.
-4. Add unit tests for persistence and notification scheduling decisions.
-5. Test and improve VoiceOver focus order and extra-large Dynamic Type layouts.
+1. Add a due date to `TaskItem`.
+2. Support task filters without losing the simple default screen.
+3. Extend the existing persistence and reminder tests as behavior changes.
+4. Test and improve VoiceOver focus order and extra-large Dynamic Type layouts.
 
 ## Working with Git
 

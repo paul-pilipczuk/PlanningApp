@@ -30,7 +30,7 @@ final class AppPreferences: ObservableObject {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        appearance = defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .dark
+        appearance = defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .system
         keepNavigationExpanded = defaults.bool(forKey: "keepNavigationExpanded")
         hapticFeedback = defaults.object(forKey: "hapticFeedback") as? Bool ?? true
     }

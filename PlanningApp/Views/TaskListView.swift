@@ -3,6 +3,7 @@ import UIKit
 
 struct TaskListView: View {
     let tab: PlanningTab
+    @Binding var openingTaskID: UUID?
     @Binding var isAddingTask: Bool
     let onScrollOffset: (CGFloat) -> Void
     let onTaskCreated: () -> Void
@@ -27,6 +28,8 @@ struct TaskListView: View {
     @State private var hasPendingReorder = false
     @State private var reorderFeedback = 0
     @State private var taskFrames = TaskFrameCache()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var minimumStageHeight = TaskCardMetrics.stageHeight
     @ScaledMetric(relativeTo: .body) private var minimumCardContentHeight = TaskCardMetrics.minimumContentHeight
 
     var body: some View {
@@ -61,6 +64,11 @@ struct TaskListView: View {
             if phase != .active { cancelDragging() }
         }
         .onDisappear(perform: cancelDragging)
+        .onChange(of: openingTaskID, initial: true) { _, id in
+            guard let id, let task = visibleTasks.first(where: { $0.id == id }) else { return }
+            openingTaskID = nil
+            taskToEdit = task
+        }
         .sheet(isPresented: $isAddingTask) { editor(task: nil) }
         .sheet(item: $taskToEdit, onDismiss: {
             if let task = editorDeletion {
@@ -102,8 +110,8 @@ struct TaskListView: View {
                         switch row {
                         case .group(let group, let isEmpty): groupHeader(group, isEmpty: isEmpty)
                         case .progress(let groupID, let marker, let isEmpty): progressHeader(marker, groupID: groupID, isEmpty: isEmpty).padding(.leading, 8)
-                        case .task(let task):
-                            taskRow(task)
+                        case .task(let task, let up, let down):
+                            taskRow(task, canMoveUp: up, canMoveDown: down)
                                 .accessibilityElement(children: .contain)
                                 .accessibilityIdentifier("task.card.\(task.title)")
                                 .padding(.leading, taskStore.progressConfiguration.isEnabled ? 8 : 0)
@@ -184,7 +192,8 @@ struct TaskListView: View {
 
     private var emptyDropHeight: CGFloat {
         TaskCardMetrics.minimumHeight(contentHeight: minimumCardContentHeight,
-                                      showsProgress: taskStore.progressConfiguration.isEnabled)
+                                      stageHeight: taskStore.progressConfiguration.isEnabled ? minimumStageHeight : 0,
+                                      stacked: typeSize.isAccessibilitySize)
     }
 
     /// Compact headings still receive a forgiving 44-point vertical drop region.
@@ -232,8 +241,8 @@ struct TaskListView: View {
         })
     }
 
-    private func taskRow(_ task: TaskItem) -> some View {
-        TaskRow(task: task, isDeleteVisible: taskShowingDeleteID == task.id,
+    private func taskRow(_ task: TaskItem, canMoveUp: Bool = false, canMoveDown: Bool = false) -> some View {
+        TaskRow(task: task, canMoveUp: canMoveUp, canMoveDown: canMoveDown, isDeleteVisible: taskShowingDeleteID == task.id,
                 onComplete: { taskShowingDeleteID = nil; taskStore.toggleCompletion(for: task.id) },
                 onTaskTap: { taskShowingDeleteID = nil; taskToEdit = task },
                 onLongPress: { taskToEdit = task },
@@ -243,13 +252,13 @@ struct TaskListView: View {
                     if archived { taskShowingDeleteID = nil }
                     return archived
                 } : nil, onDelete: { requestDeletion(task) },
-                onDragChanged: { drag in
+                onDragChanged: { location, translation in
                     guard tab == .active else { return }
                     beginDragging(task)
                     guard draggedTaskID == task.id else { return }
-                    dragPosition.translation = drag.translation
-                    updateTaskOrder(for: drag.location, source: task)
-                }, onDragEnded: { _ in
+                    dragPosition.translation = translation
+                    updateTaskOrder(for: location, source: task)
+                }, onDragEnded: {
                     if draggedTaskID == task.id { endDragging() }
                 }, onDragCancelled: {
                     if draggedTaskID == task.id { cancelDragging() }
@@ -277,7 +286,7 @@ struct TaskListView: View {
 
     @ViewBuilder private var dragPreview: some View {
         if let draggedTaskID, let task = taskStore.activeTasks(in: dragGroupID).first(where: { $0.id == draggedTaskID }), let dragPreviewFrame {
-            TaskRow(task: previewTask(task), isDeleteVisible: false, onComplete: {}, onTaskTap: {}, onLongPress: {}, onConfigure: {}, onCopy: nil, onArchive: nil, onDelete: {}, onDragChanged: { _ in }, onDragEnded: { _ in }, onDragCancelled: {})
+            TaskRow(task: previewTask(task), isDeleteVisible: false, onComplete: {}, onTaskTap: {}, onLongPress: {}, onConfigure: {}, onCopy: nil, onArchive: nil, onDelete: {}, onDragChanged: { _, _ in }, onDragEnded: { }, onDragCancelled: {})
                 .frame(width: dragPreviewFrame.width).scaleEffect(1.035).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                 .modifier(TaskDragPreviewPosition(position: dragPosition, frame: dragPreviewFrame, frames: taskFrames))
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -459,14 +468,16 @@ private struct TaskDragPreviewPosition: ViewModifier {
     }
 }
 
-private enum TaskCardMetrics {
+enum TaskCardMetrics {
     static let minimumContentHeight: CGFloat = 44
     static let padding: CGFloat = 14
     static let spacing: CGFloat = 8
-    static let progressHeight: CGFloat = 4
+    static let stageHeight: CGFloat = 18
 
-    static func minimumHeight(contentHeight: CGFloat, showsProgress: Bool) -> CGFloat {
-        max(minimumContentHeight, contentHeight) + padding * 2 + (showsProgress ? spacing + progressHeight : 0)
+    static func minimumHeight(contentHeight: CGFloat, stageHeight: CGFloat, stacked: Bool) -> CGFloat {
+        let controls = stacked ? spacing + minimumContentHeight : 0
+        let stage = stageHeight > 0 ? spacing + stageHeight : 0
+        return max(minimumContentHeight, contentHeight) + padding * 2 + controls + stage
     }
 }
 
@@ -525,6 +536,8 @@ private struct TaskFramePreferenceKey: PreferenceKey { static var defaultValue: 
 
 private struct TaskRow: View {
     let task: TaskItem
+    var canMoveUp = false
+    var canMoveDown = false
     let isDeleteVisible: Bool
     let onComplete: () -> Void
     let onTaskTap: () -> Void
@@ -533,134 +546,118 @@ private struct TaskRow: View {
     let onCopy: (() -> Void)?
     let onArchive: (() -> Bool)?
     let onDelete: () -> Void
-    let onDragChanged: (DragGesture.Value) -> Void
-    let onDragEnded: (DragGesture.Value) -> Void
+    let onDragChanged: (CGPoint, CGSize) -> Void
+    let onDragEnded: () -> Void
     let onDragCancelled: () -> Void
     @EnvironmentObject private var taskStore: TaskStore
     @Environment(\.scenePhase) private var scenePhase
-    @GestureState private var isTouchActive = false
-    @State private var touchBeganAt: Date?
-    @State private var isReordering = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var minimumContentHeight = TaskCardMetrics.minimumContentHeight
 
     var body: some View {
         VStack(alignment: .leading, spacing: TaskCardMetrics.spacing) {
-            HStack(spacing: 12) {
-                Button(action: onComplete) {
-                    Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(task.isCompleted ? Color.green : Color.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+            if typeSize.isAccessibilitySize {
+                details
+                HStack {
+                    completion
+                    Spacer()
+                    actions
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(task.isCompleted ? "Mark \(task.title) active" : "Complete \(task.title)")
-                .accessibilityValue(task.isCompleted ? "Completed" : "Active")
-                primaryInteraction
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Task details: \(task.title)")
-                    .accessibilityValue(task.description)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { onTaskTap() }
-                    .accessibilityAction(named: "Task details", onLongPress)
-                    .accessibilityActions {
-                        if let onCopy { Button("Copy", action: onCopy) }
-                        if let onArchive { Button("Archive") { _ = onArchive() } }
-                        Button("Delete", role: .destructive, action: onDelete)
-                    }
-                if isDeleteVisible {
-                    TaskRemovalButton(task: task, onArchive: onArchive, onDelete: onDelete)
-                        .buttonStyle(.bordered)
-                        .tint(task.isCompleted ? .accentColor : .red)
-                } else if task.isCompleted {
-                    Menu {
-                        Button("Edit", systemImage: "pencil", action: onConfigure)
-                        if let onCopy { Button("Copy", systemImage: "doc.on.doc", action: onCopy) }
-                        if let onArchive { Button("Archive", systemImage: "archivebox") { _ = onArchive() } }
-                        Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                    } label: {
-                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Actions for \(task.title)")
-                } else {
-                    Button(action: onConfigure) {
-                        Image(systemName: "gearshape")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Details for \(task.title)")
+            } else {
+                HStack(spacing: 12) {
+                    completion
+                    details
+                    actions
                 }
             }
             if taskStore.progressConfiguration.isEnabled {
-                TaskProgressIndicator(task: task).frame(height: TaskCardMetrics.progressHeight)
+                TaskProgressIndicator(task: task)
             }
         }
         .padding(TaskCardMetrics.padding)
         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-        .onChange(of: isTouchActive) { _, isActive in
-            if !isActive { cancelInteraction() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { cancelInteraction() }
-        }
-        .onDisappear(perform: cancelInteraction)
     }
 
-    @ViewBuilder
-    private var primaryInteraction: some View {
-        if task.isCompleted || isDeleteVisible {
-            taskContent
-                .onTapGesture(perform: onTaskTap)
-                .onLongPressGesture(perform: onLongPress)
+    private var completion: some View {
+        Button(action: onComplete) {
+            Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                .font(.title2)
+                .foregroundStyle(task.isCompleted ? Color.green : Color.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(task.isCompleted ? "Mark \(task.title) active" : "Complete \(task.title)")
+        .accessibilityValue(task.isCompleted ? "Completed" : "Active")
+    }
+
+    private var details: some View {
+        primaryInteraction
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Task details: \(task.title)")
+            .accessibilityValue(task.description)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTaskTap() }
+            .accessibilityAction(named: "Task details", onLongPress)
+            .accessibilityActions {
+                if !task.isCompleted { moveCommands }
+                if let onCopy { Button("Copy", action: onCopy) }
+                if let onArchive { Button("Archive") { _ = onArchive() } }
+                Button("Delete", role: .destructive, action: onDelete)
+            }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if isDeleteVisible {
+            TaskRemovalButton(task: task, onArchive: onArchive, onDelete: onDelete)
+                .buttonStyle(.bordered)
+                .tint(task.isCompleted ? .accentColor : .red)
         } else {
-            taskContent
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .updating($isTouchActive) { _, isActive, _ in isActive = true }
-                .onChanged { value in
-                    guard scenePhase == .active else { cancelInteraction(); return }
-                    if touchBeganAt == nil { touchBeganAt = Date() }
-                    let translation = value.translation
-                    let isVerticalMove = abs(translation.height) > abs(translation.width)
-                    guard isVerticalMove, abs(translation.height) >= 12 else { return }
-                    isReordering = true
-                    onDragChanged(value)
-                }.onEnded { value in
-                    guard scenePhase == .active, let beganAt = touchBeganAt else {
-                        cancelInteraction()
-                        return
-                    }
-                    let wasReordering = isReordering
-                    let duration = Date().timeIntervalSince(beganAt)
-                    touchBeganAt = nil
-                    isReordering = false
-                    // Clear local state before success can move/remove this row.
-                    if wasReordering {
-                        onDragEnded(value)
-                        return
-                    }
-                    let translation = value.translation
-                    if abs(translation.width) > abs(translation.height), abs(translation.width) >= 45 { return }
-                    if duration >= 0.45 { onLongPress() }
-                    else { onTaskTap() }
-                })
+            Menu {
+                Button("Edit", systemImage: "pencil", action: onConfigure)
+                if !task.isCompleted {
+                    moveCommands
+                }
+                if let onCopy { Button("Copy", systemImage: "doc.on.doc", action: onCopy) }
+                if let onArchive { Button("Archive", systemImage: "archivebox") { _ = onArchive() } }
+                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Actions for \(task.title)")
         }
     }
 
-    private func cancelInteraction() {
-        let wasReordering = isReordering
-        touchBeganAt = nil
-        isReordering = false
-        if wasReordering { onDragCancelled() }
+    @ViewBuilder private var moveCommands: some View {
+        if canMoveUp {
+            Button("Move up", systemImage: "arrow.up") { taskStore.moveOnePosition(task, down: false) }
+        }
+        if canMoveDown {
+            Button("Move down", systemImage: "arrow.down") { taskStore.moveOnePosition(task, down: true) }
+        }
+    }
+
+    private var primaryInteraction: some View {
+        taskContent.overlay {
+            if task.isCompleted || isDeleteVisible {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture(perform: onTaskTap)
+                    .onLongPressGesture(perform: onLongPress)
+            } else {
+                TaskPressSurface(enabled: scenePhase == .active, onTap: onTaskTap, onHold: onLongPress,
+                                 onMove: onDragChanged, onEnd: onDragEnded, onCancel: onDragCancelled)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private var taskContent: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(task.title).strikethrough(task.isCompleted)
-                .foregroundStyle(task.isCompleted ? Color.secondary : Color.primary)
+                .foregroundStyle(.primary)
             if !task.description.isEmpty {
-                Text(task.description).lineLimit(1).font(.subheadline).foregroundStyle(.secondary)
+                Text(task.description).lineLimit(1).font(.subheadline)
+                    .foregroundStyle(Color.primary.opacity(0.8))
             }
         }
         .frame(maxWidth: .infinity, minHeight: max(TaskCardMetrics.minimumContentHeight, minimumContentHeight), alignment: .leading)
@@ -672,4 +669,80 @@ private struct TaskRow: View {
 private struct TaskListOriginPreferenceKey: PreferenceKey {
     static var defaultValue: CGPoint = .zero
     static func reduce(value: inout CGPoint, nextValue: () -> CGPoint) { value = nextValue() }
+}
+
+/// A normal pan belongs to the enclosing scroll view. Only a stationary hold
+/// recognizes before its pan, allowing the same finger to move the lifted row.
+private struct TaskPressSurface: UIViewRepresentable {
+    let enabled: Bool
+    let onTap: () -> Void
+    let onHold: () -> Void
+    let onMove: (CGPoint, CGSize) -> Void
+    let onEnd: () -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let coordinator = context.coordinator
+        let press = UILongPressGestureRecognizer(target: coordinator, action: #selector(Coordinator.press(_:)))
+        press.delegate = coordinator
+        press.minimumPressDuration = 0.35
+        let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tap))
+        tap.require(toFail: press)
+        view.addGestureRecognizer(press)
+        view.addGestureRecognizer(tap)
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.surface = self
+        view.isUserInteractionEnabled = enabled
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // At accessibility text sizes the large content viewer also monitors holds.
+        // Let both recognize a hold on task text while keeping scrolling exclusive.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            otherGestureRecognizer is UILongPressGestureRecognizer
+        }
+
+        var surface: TaskPressSurface
+        private var origin: CGPoint?
+        private var moving = false
+
+        init(_ surface: TaskPressSurface) { self.surface = surface }
+
+        @objc func tap() { if surface.enabled { surface.onTap() } }
+
+        @objc func press(_ gesture: UILongPressGestureRecognizer) {
+            let location = gesture.location(in: gesture.view?.window)
+            switch gesture.state {
+            case .began:
+                origin = location
+                moving = false
+            case .changed:
+                guard surface.enabled, let origin else { return }
+                let delta = CGSize(width: location.x - origin.x, height: location.y - origin.y)
+                guard moving || abs(delta.height) >= 6 else { return }
+                moving = true
+                surface.onMove(location, delta)
+            case .ended:
+                guard origin != nil else { return }
+                origin = nil
+                if !surface.enabled { surface.onCancel() }
+                else if moving { surface.onEnd() }
+                else { surface.onHold() }
+                moving = false
+            case .cancelled, .failed:
+                origin = nil
+                if moving { surface.onCancel() }
+                moving = false
+            default: break
+            }
+        }
+    }
 }

@@ -23,8 +23,10 @@ struct TaskRemovalButton: View {
             }
             .accessibilityIdentifier("task.remove.\(task.id)")
         } else {
-            Button("Delete", role: .destructive, action: onDelete)
-                .accessibilityIdentifier("task.remove.\(task.id)")
+            Button(role: .destructive, action: onDelete) {
+                Text("Delete").frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("task.remove.\(task.id)")
         }
     }
 }

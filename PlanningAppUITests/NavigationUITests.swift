@@ -100,7 +100,7 @@ final class NavigationUITests: XCTestCase {
         completedList.swipeDown(velocity: .fast)
         completedList.swipeDown(velocity: .fast)
         XCTAssertEqual(app.staticTexts["page.title"].frame.height, completedTitleHeight, accuracy: 2)
-        XCTAssertTrue(expand.exists)
+        XCTAssertFalse(expand.exists)
     }
 
     func testRowSwipesPreserveVerticalScrollingAndHorizontalActions() {
@@ -255,7 +255,9 @@ final class NavigationUITests: XCTestCase {
                 screenshot.name = "Shared compact \(tab) header — \(appearance)"
                 screenshot.lifetime = .keepAlways
                 add(screenshot)
-                app.buttons["navigation.expand"].tap()
+                list.swipeDown(velocity: .fast)
+                list.swipeDown(velocity: .fast)
+                XCTAssertTrue(app.buttons["tab.settings"].isHittable)
             }
             // Return Settings to its top before selecting the next appearance.
             app.scrollViews["settings.scroll"].swipeDown(velocity: .fast)
@@ -283,7 +285,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let start = app.buttons["Task details: Plan the week"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = app.buttons["Task details: Review the project notes"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-        start.press(forDuration: 0.15, thenDragTo: end)
+        start.press(forDuration: 0.55, thenDragTo: end)
         XCTAssertGreaterThan(first.frame.midY, second.frame.midY)
         XCTAssertTrue(app.buttons["tab.active"].exists)
         XCTAssertFalse(app.buttons["navigation.expand"].exists)
@@ -480,7 +482,7 @@ final class NavigationUITests: XCTestCase {
         add(hierarchy)
     }
 
-    func testMoveFeedbackIsBriefAndDoesNotMoveThePageHeaderOrNavigation() {
+    func testMoveFeedbackIsBriefAndDoesNotMoveThePageHeaderOrNavigation() throws {
         app.buttons["tab.completed"].tap()
         let header = app.staticTexts["page.title"].frame
         let navigation = app.otherElements["navigation.bar"].frame
@@ -488,10 +490,17 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Archive"].tap()
         let feedback = app.buttons["task.feedback"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 2))
-        XCTAssertEqual(feedback.label, "Moved to Archived")
-        XCTAssertEqual(app.staticTexts["page.title"].frame.minY, header.minY, accuracy: 1)
-        XCTAssertEqual(app.otherElements["navigation.bar"].frame.minY, navigation.minY, accuracy: 1)
-        XCTAssertGreaterThan(feedback.frame.minY, app.frame.height / 2)
+        // Compare all three frames while the same transient message is on screen.
+        let screen = try app.snapshot()
+        func element(_ identifier: String, in snapshot: XCUIElementSnapshot) -> XCUIElementSnapshot? {
+            if snapshot.identifier == identifier { return snapshot }
+            return snapshot.children.lazy.compactMap { element(identifier, in: $0) }.first
+        }
+        let message = try XCTUnwrap(element("task.feedback", in: screen))
+        XCTAssertEqual(message.label, "Moved to Archived")
+        XCTAssertGreaterThan(message.frame.minY, screen.frame.height / 2)
+        XCTAssertEqual(try XCTUnwrap(element("page.title", in: screen)).frame.minY, header.minY, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(element("navigation.bar", in: screen)).frame.minY, navigation.minY, accuracy: 1)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Short status message above stable navigation"
         screenshot.lifetime = .keepAlways
@@ -500,10 +509,92 @@ final class NavigationUITests: XCTestCase {
     }
 
     func testTaskDetailsAndCreationRemainAvailable() {
-        app.buttons["Details for Plan the week"].tap()
+        app.buttons["Actions for Plan the week"].tap()
+        app.buttons["Edit"].tap()
         XCTAssertTrue(app.navigationBars["Task Details"].waitForExistence(timeout: 3))
         app.buttons["Cancel"].tap()
         app.buttons["Add task"].tap()
         XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))
+    }
+}
+
+extension NavigationUITests {
+    func testActiveSwipeScrollsAndReturningToTabKeepsPlace() {
+        let first = app.buttons["Task details: Plan the week"]
+        let second = app.buttons["Task details: Review the project notes"]
+        let start = second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.03, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)),
+                    withVelocity: .fast, thenHoldForDuration: 0)
+        let expand = app.buttons["navigation.expand"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 3))
+        expand.tap()
+        let list = app.scrollViews["taskList.active"]
+        let visible = list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Task details:'")).allElementsBoundByIndex
+            .first { $0.isHittable && $0.frame.midY > list.frame.minY + 70 }
+        guard let visible else { return XCTFail("Expected a visible task to bookmark") }
+        let label = visible.label
+        let y = visible.frame.midY
+        app.buttons["tab.completed"].tap()
+        app.buttons["tab.active"].tap()
+        XCTAssertEqual(app.buttons[label].frame.midY, y, accuracy: 8)
+        list.swipeDown(velocity: .fast)
+        list.swipeDown(velocity: .fast)
+        XCTAssertLessThan(first.frame.midY, second.frame.midY)
+    }
+
+    func testReminderOpensCompletedTaskAfterDirtyDraftCloses() {
+        app.terminate()
+        app.launchEnvironment["PLANNING_TEST_BACKGROUND_REMINDER_ID"] = "e98338db-39bc-51a8-9ffe-42894f82ea94"
+        app.launch()
+        app.buttons["task.add"].tap()
+        let title = app.textFields["task.title"]
+        title.tap()
+        title.typeText("Unfinished draft")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertEqual(title.value as? String, "Unfinished draft")
+        app.buttons["Cancel"].tap()
+        app.buttons["Keep Editing"].tap()
+        XCTAssertEqual(title.value as? String, "Unfinished draft")
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
+        XCTAssertTrue(app.navigationBars["Task Details"].waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Set up the planning app")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["tab.completed"].isSelected)
+    }
+
+    func testNewlyEnabledReminderOffersSettingsAndRequiresSave() {
+        app.terminate()
+        app.launchArguments.append("-test-notifications-denied")
+        app.launch()
+        app.buttons["Task details: Plan the week"].tap()
+        let toggle = app.switches["reminder.enabled"]
+        if !toggle.isHittable { app.swipeUp() }
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let settings = app.buttons["Open Settings"]
+        for _ in 0..<3 where !settings.isHittable { app.swipeUp() }
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(app.staticTexts["reminder.saveHint"].exists)
+        XCTAssertFalse(app.buttons["Retry"].exists)
+    }
+
+    func testTaskDraftSurvivesAttemptedSwipeDismissal() {
+        app.buttons["task.add"].tap()
+        let field = app.textFields["task.title"]
+        field.tap()
+        field.typeText("Keep this draft")
+        app.buttons["keyboard.dismiss"].tap()
+        XCTAssertEqual(app.textViews["task.description"].label, "Description")
+        let bar = app.navigationBars["New Task"]
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: bar.frame.minY + 4))
+        start.press(forDuration: 0.12, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)),
+                    withVelocity: .slow, thenHoldForDuration: 0.1)
+        app.buttons["Keep Editing"].tap()
+        XCTAssertEqual(field.value as? String, "Keep this draft")
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
+        assertDisappears(app.navigationBars["New Task"])
+        XCTAssertTrue(app.buttons["task.add"].isHittable)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct TaskEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -17,6 +18,11 @@ struct TaskEditorView: View {
     @State private var progressMarkerID: UUID?
     @State private var reminder: ReminderSettings
     @State private var editorGroups: [TaskGroup]
+    @State private var initial: TaskItem
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var permissionDenied = false
+    @State private var confirmingDiscard = false
+    @State private var groupName = ""
     @State private var isCreatingGroup = false
     @FocusState private var focusedField: Field?
 
@@ -31,12 +37,13 @@ struct TaskEditorView: View {
         self.onRequestDelete = onRequestDelete
         self.onArchive = onArchive
         self.onRequestCopy = onRequestCopy
-        let initial = task ?? draft
-        _title = State(initialValue: initial?.title ?? "")
-        _description = State(initialValue: initial?.description ?? "")
-        _groupID = State(initialValue: initial?.groupID)
-        _progressMarkerID = State(initialValue: initial?.progressMarkerID)
-        _reminder = State(initialValue: initial?.reminder ?? ReminderSettings())
+        let initial = task ?? draft ?? TaskItem(title: "")
+        _initial = State(initialValue: initial)
+        _title = State(initialValue: initial.title)
+        _description = State(initialValue: initial.description)
+        _groupID = State(initialValue: initial.groupID)
+        _progressMarkerID = State(initialValue: initial.progressMarkerID)
+        _reminder = State(initialValue: initial.reminder)
         _editorGroups = State(initialValue: groups)
     }
 
@@ -64,6 +71,7 @@ struct TaskEditorView: View {
                 Section("Description") {
                     TextEditor(text: $description).frame(minHeight: 90)
                         .focused($focusedField, equals: .description)
+                        .accessibilityLabel("Description")
                         .accessibilityIdentifier("task.description")
                 }
                 if taskStore.progressConfiguration.isEnabled {
@@ -74,6 +82,16 @@ struct TaskEditorView: View {
                 }
                 Section("Notifications") {
                     ReminderScheduleFields(reminder: $reminder)
+                    if let task, !task.isCompleted, task.reminder.isEnabled,
+                       reminder == task.reminder, title == task.title,
+                       let issue = taskStore.reminderIssues[task.id] ?? (permissionDenied ? .denied : nil) {
+                        ReminderIssueView(issue: issue, task: task)
+                    } else if task?.isCompleted != true && reminder.isEnabled && permissionDenied {
+                        Text("Notifications are off for Planning. Enable them in Settings, then save this task to apply its reminder.")
+                            .font(.footnote)
+                            .accessibilityIdentifier("reminder.saveHint")
+                        OpenNotificationSettingsButton()
+                    }
                 }
                 if task != nil {
                     Section {
@@ -111,7 +129,9 @@ struct TaskEditorView: View {
             }
             .navigationTitle(task == nil ? "New Task" : "Task Details")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if hasChanges { confirmingDiscard = true } else { dismiss() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(task == nil ? "Add" : "Save") {
                         let progressID = taskStore.progressConfiguration.isEnabled ? resolvedProgressMarkerID : nil
@@ -121,14 +141,30 @@ struct TaskEditorView: View {
                     .accessibilityIdentifier("task.save")
                 }
             }
-        }
-        .sheet(isPresented: $isCreatingGroup) {
-            NewGroupEditorView(groups: editorGroups) { name in
-                guard let group = onCreateGroup(name) else { return false }
-                editorGroups.append(group)
-                groupID = group.id
-                return true
+            .navigationDestination(isPresented: $isCreatingGroup) {
+                NewGroupEditorView(groups: editorGroups, name: $groupName) { name in
+                    guard let group = onCreateGroup(name) else { return false }
+                    editorGroups.append(group)
+                    groupID = group.id
+                    return true
+                }
             }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            if taskStore.isSampleData {
+                #if DEBUG
+                permissionDenied = ProcessInfo.processInfo.arguments.contains("-test-notifications-denied")
+                #endif
+                return
+            }
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            guard !Task.isCancelled else { return }
+            permissionDenied = settings.authorizationStatus == .denied
+        }
+        .modifier(ReminderPresentation())
+        .protectDraft(hasChanges || (isCreatingGroup && !groupName.isEmpty), confirming: $confirmingDiscard) {
+            dismiss()
         }
     }
 
@@ -143,13 +179,15 @@ struct TaskEditorView: View {
             switch choice {
             case .general: groupID = nil
             case .existing(let id): groupID = id
-            case .create: isCreatingGroup = true
+            case .create:
+                groupName = ""
+                isCreatingGroup = true
             }
         })
     }
 
     private var hasChanges: Bool {
-        guard let task else { return false }
+        let task = initial
         let progressChanged = taskStore.progressConfiguration.isEnabled &&
             resolvedProgressMarkerID != taskStore.progressMarker(for: task).id
         return title != task.title || description != task.description || groupID != task.groupID || reminder != task.reminder || progressChanged
@@ -185,19 +223,20 @@ struct KeyboardDismissBar: View {
         HStack {
             Spacer()
             KeyboardDismissButton(onDismiss: onDismiss)
+                .modifier(FloatingControlSurface(shape: Circle(), interactive: true))
         }
         .padding(.horizontal, 16)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider().accessibilityHidden(true) }
+        .padding(.vertical, 2)
     }
 }
 
 private struct NewGroupEditorView: View {
     let groups: [TaskGroup]
+    @Binding var name: String
     let onCreate: (String) -> Bool
     @EnvironmentObject private var taskStore: TaskStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var discard = false
     @State private var saveError: String?
     @FocusState private var isNameFocused: Bool
 
@@ -207,41 +246,121 @@ private struct NewGroupEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $name)
-                        .textInputAutocapitalization(.sentences)
-                        .focused($isNameFocused)
-                        .submitLabel(.done)
-                        .onSubmit { isNameFocused = false }
-                        .accessibilityIdentifier("group.name")
-                } footer: {
-                    if isDuplicate { Text("A group with this name already exists.") }
-                }
-                if let saveError { Section { Text(saveError).foregroundStyle(.red) } }
+        Form {
+            Section {
+                TextField("Name", text: $name)
+                    .textInputAutocapitalization(.sentences)
+                    .focused($isNameFocused)
+                    .submitLabel(.done)
+                    .onSubmit { isNameFocused = false }
+                    .accessibilityIdentifier("group.name")
+            } footer: {
+                if isDuplicate { Text("A group with this name already exists.") }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isNameFocused {
-                    KeyboardDismissBar { isNameFocused = false }
+            if let saveError { Section { Text(saveError).foregroundStyle(.red) } }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isNameFocused {
+                KeyboardDismissBar { isNameFocused = false }
+            }
+        }
+        .navigationBarBackButtonHidden()
+        .navigationTitle("New group")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    if name.isEmpty { dismiss() } else { discard = true }
                 }
             }
-            .navigationTitle("New group")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") {
-                        if onCreate(trimmedName) { dismiss() }
-                        else { saveError = taskStore.errorMessage ?? "This group couldn’t be created. Please try again." }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Create") {
+                    if onCreate(trimmedName) { dismiss() }
+                    else { saveError = taskStore.errorMessage ?? "This group couldn’t be created. Please try again." }
+                }
+                .disabled(trimmedName.isEmpty || isDuplicate)
+                .accessibilityIdentifier("group.create")
+            }
+        }
+        .task { isNameFocused = true }
+        .onChange(of: name) { _, _ in saveError = nil }
+        .discardConfirmation($discard) { dismiss() }
+    }
+}
+
+extension View {
+    func discardConfirmation(_ showing: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        alert("Discard changes?", isPresented: showing) {
+            Button("Keep Editing", role: .cancel) {}
+            Button("Discard Changes", role: .destructive, action: discard)
+        }
+    }
+
+    func protectDraft(_ changed: Bool, confirming: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        background(SheetDismissalObserver(changed: changed) { confirming.wrappedValue = true })
+            .discardConfirmation(confirming, discard: discard)
+    }
+}
+
+/// SwiftUI can block a swipe on iOS 17, but UIKit also reports the attempted
+/// dismissal. Preserve the hosting controller's other presentation callbacks.
+private struct SheetDismissalObserver: UIViewControllerRepresentable {
+    let changed: Bool
+    let attempted: () -> Void
+
+    func makeUIViewController(context: Context) -> Observer { Observer() }
+
+    func updateUIViewController(_ view: Observer, context: Context) {
+        view.changed = changed
+        view.attempted = attempted
+        view.install()
+    }
+
+    final class Observer: UIViewController, UIAdaptivePresentationControllerDelegate {
+        var changed = false
+        var attempted: () -> Void = {}
+        weak var previous: UIAdaptivePresentationControllerDelegate?
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            install()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            install()
+        }
+
+        func install() {
+            var ancestor = parent
+            while let controller = ancestor {
+                if controller.presentingViewController != nil, let presentation = controller.presentationController {
+                    if presentation.delegate !== self {
+                        previous = presentation.delegate
+                        presentation.delegate = self
                     }
-                    .disabled(trimmedName.isEmpty || isDuplicate)
-                    .accessibilityIdentifier("group.create")
+                    return
                 }
+                ancestor = controller.parent
             }
-            .task { isNameFocused = true }
-            .onChange(of: name) { _, _ in saveError = nil }
+        }
+
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
+            !changed && (previous?.presentationControllerShouldDismiss?(presentationController) ?? true)
+        }
+
+        func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+            if changed { attempted() }
+            else { previous?.presentationControllerDidAttemptToDismiss?(presentationController) }
+        }
+
+        override func responds(to selector: Selector!) -> Bool {
+            super.responds(to: selector) || previous?.responds(to: selector) == true
+        }
+
+        override func forwardingTarget(for selector: Selector!) -> Any? {
+            previous?.responds(to: selector) == true ? previous : super.forwardingTarget(for: selector)
         }
     }
 }

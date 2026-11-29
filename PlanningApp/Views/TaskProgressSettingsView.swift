@@ -6,7 +6,9 @@ struct TaskProgressSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: ProgressConfiguration
     @State private var editingLabel: ProgressMarker?
-    @State private var isAddingLabel = false
+    @State private var isEditingName = false
+    @State private var name = ""
+    @State private var confirmingDiscard = false
     @State private var editMode: EditMode = .inactive
     private let original: ProgressConfiguration
 
@@ -24,7 +26,7 @@ struct TaskProgressSettingsView: View {
                             if editMode.isEditing {
                                 Text(marker.label).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             } else {
-                                Button { editingLabel = marker } label: {
+                                Button { openLabel(marker) } label: {
                                     Text(marker.label)
                                         .foregroundStyle(.primary)
                                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -55,7 +57,7 @@ struct TaskProgressSettingsView: View {
                     Text("Tap a label to rename it. Edit to reorder or remove labels. The first label starts new tasks. Removed labels move their tasks to the first remaining label when saved. Keep at least one label.")
                 }
                 Section {
-                    Button("Add label", systemImage: "plus") { isAddingLabel = true }
+                    Button("Add label", systemImage: "plus") { openLabel(nil) }
                         .accessibilityIdentifier("progress.addLabel")
                 }
                 if let error = taskStore.errorMessage {
@@ -66,7 +68,7 @@ struct TaskProgressSettingsView: View {
             .navigationTitle("Progress labels")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft != original { confirmingDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if taskStore.updateProgressConfiguration(draft) { dismiss() }
@@ -75,19 +77,25 @@ struct TaskProgressSettingsView: View {
                     .accessibilityIdentifier("progress.saveLabels")
                 }
             }
-        }
-        .sheet(item: $editingLabel) { marker in
-            ProgressLabelEditor(marker: marker, labels: draft.markers) { name in
-                if let index = draft.markers.firstIndex(where: { $0.id == marker.id }) {
-                    draft.markers[index].label = name
+            .navigationDestination(isPresented: $isEditingName) {
+                ProgressLabelEditor(marker: editingLabel, labels: draft.markers, name: $name) { newName in
+                    if let marker = editingLabel, let index = draft.markers.firstIndex(where: { $0.id == marker.id }) {
+                        draft.markers[index].label = newName
+                    } else {
+                        draft.markers.append(ProgressMarker(label: newName))
+                    }
                 }
             }
         }
-        .sheet(isPresented: $isAddingLabel) {
-            ProgressLabelEditor(labels: draft.markers) { name in
-                draft.markers.append(ProgressMarker(label: name))
-            }
-        }
+        .modifier(ReminderPresentation())
+        .protectDraft(draft != original || (isEditingName && name != (editingLabel?.label ?? "")),
+                      confirming: $confirmingDiscard) { dismiss() }
+    }
+
+    private func openLabel(_ marker: ProgressMarker?) {
+        editingLabel = marker
+        name = marker?.label ?? ""
+        isEditingName = true
     }
 
     private func move(_ marker: ProgressMarker, by offset: Int) {
@@ -100,17 +108,11 @@ struct TaskProgressSettingsView: View {
 private struct ProgressLabelEditor: View {
     let marker: ProgressMarker?
     let labels: [ProgressMarker]
+    @Binding var name: String
     let onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
+    @State private var discard = false
     @FocusState private var isFocused: Bool
-
-    init(marker: ProgressMarker? = nil, labels: [ProgressMarker], onSave: @escaping (String) -> Void) {
-        self.marker = marker
-        self.labels = labels
-        self.onSave = onSave
-        _name = State(initialValue: marker?.label ?? "")
-    }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isDuplicate: Bool {
@@ -118,62 +120,69 @@ private struct ProgressLabelEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $name, axis: .vertical)
-                        .textInputAutocapitalization(.sentences)
-                        .focused($isFocused)
-                        .submitLabel(.done)
-                        .onSubmit { isFocused = false }
-                        .accessibilityIdentifier("progress.labelName")
-                } footer: {
-                    if isDuplicate { Text("A label with this name already exists.") }
-                }
+        Form {
+            Section {
+                TextField("Name", text: $name, axis: .vertical)
+                    .textInputAutocapitalization(.sentences)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    .onSubmit { isFocused = false }
+                    .accessibilityIdentifier("progress.labelName")
+            } footer: {
+                if isDuplicate { Text("A label with this name already exists.") }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isFocused {
-                    KeyboardDismissBar { isFocused = false }
-                }
-            }
-            .navigationTitle(marker == nil ? "New label" : "Edit label")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(trimmedName); dismiss() }
-                        .disabled(trimmedName.isEmpty || isDuplicate)
-                        .accessibilityIdentifier("progress.saveLabel")
-                }
-            }
-            .task { isFocused = true }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isFocused {
+                KeyboardDismissBar { isFocused = false }
+            }
+        }
+        .navigationBarBackButtonHidden()
+        .navigationTitle(marker == nil ? "New label" : "Edit label")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    if name == (marker?.label ?? "") { dismiss() } else { discard = true }
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { onSave(trimmedName); dismiss() }
+                    .disabled(trimmedName.isEmpty || isDuplicate)
+                    .accessibilityIdentifier("progress.saveLabel")
+            }
+        }
+        .task { isFocused = true }
+        .discardConfirmation($discard) { dismiss() }
     }
 }
 
 /// This indicates an ordered label, not an estimate of work or time remaining.
 struct TaskProgressIndicator: View {
+    @ScaledMetric(relativeTo: .caption) private var minimumStageHeight = TaskCardMetrics.stageHeight
     let task: TaskItem
     @EnvironmentObject private var taskStore: TaskStore
 
     var body: some View {
         let labels = taskStore.progressConfiguration.markers
         let marker = taskStore.progressMarker(for: task)
-        ProgressView(value: taskStore.progressFraction(for: task))
-            .tint(.accentColor)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Progress for \(task.title)")
-        .accessibilityValue(task.isCompleted ? "Completed" : marker.label)
-        .accessibilityIdentifier("task.progress.\(task.id)")
-        .accessibilityActions {
-            if !task.isCompleted {
-                ForEach(labels) { label in
-                    Button("Set progress to \(label.label)") {
-                        taskStore.setProgress(taskID: task.id, markerID: label.id)
+        Label(task.isCompleted ? "Completed" : marker.label, systemImage: task.isCompleted ? "checkmark" : "flag")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(minHeight: minimumStageHeight, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Progress for \(task.title)")
+            .accessibilityValue(task.isCompleted ? "Completed" : marker.label)
+            .accessibilityIdentifier("task.progress.\(task.id)")
+            .accessibilityActions {
+                if !task.isCompleted {
+                    ForEach(labels) { label in
+                        Button("Set progress to \(label.label)") {
+                            taskStore.setProgress(taskID: task.id, markerID: label.id)
+                        }
                     }
                 }
             }
-        }
     }
 }
 

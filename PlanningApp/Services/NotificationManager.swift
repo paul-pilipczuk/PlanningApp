@@ -1,5 +1,16 @@
 import UserNotifications
 
+enum ReminderIssue: String, Error, Codable {
+    case denied, unavailable
+
+    var message: String {
+        switch self {
+        case .denied: "Notifications are off for Planning."
+        case .unavailable: "The reminder couldn’t be scheduled."
+        }
+    }
+}
+
 final class NotificationManager {
     static let shared = NotificationManager()
 
@@ -7,11 +18,12 @@ final class NotificationManager {
 
     private init() {}
 
-    func schedule(for task: TaskItem) async {
+    func schedule(for task: TaskItem) async throws {
         cancel(for: task.id)
 
         guard !Task.isCancelled, task.reminder.isEnabled, !task.isCompleted, !task.isArchived else { return }
-        guard await requestAuthorization(), !Task.isCancelled else { return }
+        guard try await center.requestAuthorization(options: [.alert, .sound]) else { throw ReminderIssue.denied }
+        try Task.checkCancellation()
 
         let content = UNMutableNotificationContent()
         content.title = "Task reminder"
@@ -26,26 +38,13 @@ final class NotificationManager {
             trigger: trigger
         )
 
-        do {
-            guard !Task.isCancelled else { return }
-            try await center.add(request)
-            if Task.isCancelled { cancel(for: task.id) }
-        } catch {
-            return
-        }
+        try await center.add(request)
+        if Task.isCancelled { cancel(for: task.id) }
     }
 
     func cancel(for taskID: UUID) {
         center.removePendingNotificationRequests(withIdentifiers: [taskID.uuidString])
         center.removeDeliveredNotifications(withIdentifiers: [taskID.uuidString])
-    }
-
-    private func requestAuthorization() async -> Bool {
-        do {
-            return try await center.requestAuthorization(options: [.alert, .badge, .sound])
-        } catch {
-            return false
-        }
     }
 
     func makeTrigger(from settings: ReminderSettings) -> UNCalendarNotificationTrigger {

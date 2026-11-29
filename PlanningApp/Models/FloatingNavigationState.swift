@@ -58,6 +58,11 @@ struct FloatingNavigationState {
             downwardStart = offset
             return
         }
+        if offset <= 4 {
+            isCollapsed = false
+            downwardStart = offset
+            return
+        }
         guard !isCollapsed else { return }
         if offset < lastOffset {
             downwardStart = offset
@@ -85,8 +90,19 @@ final class FloatingNavigationController: ObservableObject {
     @Published private(set) var isHeaderCompact = false
     private var state = FloatingNavigationState()
 
+    // Four offsets are retained without publishing per-frame changes.
+    private var offsets: [PlanningTab: CGFloat] = [:]
+    private var currentTab: PlanningTab = .active
+
+    func select(_ tab: PlanningTab) {
+        currentTab = tab
+        reset()
+        updateScrollOffset(offsets[tab] ?? 0)
+    }
+
     func updateScrollOffset(_ offset: CGFloat) {
         guard offset.isFinite else { return }
+        offsets[currentTab] = offset
         state.updateScrollOffset(offset)
         // Separate thresholds prevent the header's height change from causing
         // repeated compact/expanded transitions near the top of the list.
