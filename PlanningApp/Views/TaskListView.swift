@@ -21,11 +21,12 @@ struct TaskListView: View {
     @State private var confirmingPlanTransfer = false
     @State private var taskToEdit: TaskItem?
     @State private var taskPendingDeletion: TaskItem?
+    @State private var planPendingDeletion: TaskPlan?
     @State private var editorDeletion: TaskItem?
     @State private var editorCopy: TaskItem?
     @State private var copyDraft: TaskItem?
     @State private var didCreateTask = false
-    @State private var taskShowingDeleteID: UUID?
+    @State private var revealedDeletion: RevealedDeletion?
     @State private var draggedTaskID: UUID?
     @State private var dragGroupID: UUID?
     @State private var pendingDrop: PendingTaskDrop?
@@ -39,6 +40,11 @@ struct TaskListView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var minimumStageHeight = TaskCardMetrics.stageHeight
     @ScaledMetric(relativeTo: .body) private var minimumCardContentHeight = TaskCardMetrics.minimumContentHeight
+
+    private enum RevealedDeletion: Equatable {
+        case task(UUID)
+        case plan(UUID)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -73,7 +79,7 @@ struct TaskListView: View {
         .sensoryFeedback(.selection, trigger: reorderFeedback) { _, _ in preferences.hapticFeedback }
         .onChange(of: tab) { _, _ in
             cancelDragging()
-            taskShowingDeleteID = nil
+            revealedDeletion = nil
             taskFrames.rows = [:]
             taskFrames.dropZones = [:]
             taskFrames.plans = [:]
@@ -165,7 +171,9 @@ struct TaskListView: View {
         } message: { task in
             Text("“\(task.title)” will be removed from this device. This can’t be undone.")
         }
-
+        .confirmPlanDeletion($planPendingDeletion) { plan in
+            if taskStore.deletePlan(id: plan.id) { revealedDeletion = nil }
+        }
     }
 
     private var isActiveOverview: Bool { tab == .active && plan == nil }
@@ -238,7 +246,12 @@ struct TaskListView: View {
 
     private func planButton(_ plan: TaskPlan) -> some View {
         let count = taskStore.planProgress(for: plan.id)
-        return Button { selectedPlan = plan } label: {
+        let deleteVisible = revealedDeletion == .plan(plan.id)
+        let openPlan = {
+            revealedDeletion = nil
+            selectedPlan = plan
+        }
+        return HStack(spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "folder").accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -248,18 +261,38 @@ struct TaskListView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                if !deleteVisible {
+                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(minHeight: 44)
-            .padding(12)
-            .background(pendingPlanID == plan.id ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 14))
+            .padding(.vertical, 12)
+            .padding(.leading, 12)
+            .padding(.trailing, deleteVisible ? 0 : 12)
             .contentShape(Rectangle())
+            .onTapGesture(perform: openPlan)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openPlan() }
+            .accessibilityIdentifier("plan.row.\(plan.title)")
+            .accessibilityAction(named: "Delete plan") { planPendingDeletion = plan }
+            if deleteVisible {
+                Button(role: .destructive, action: { planPendingDeletion = plan }) {
+                    Text("Delete").frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .padding(.trailing, 12)
+                .accessibilityLabel("Delete plan")
+                .accessibilityIdentifier("plan.remove.\(plan.id)")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("plan.row.\(plan.title)")
+        .background(pendingPlanID == plan.id ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
+        .modifier(RowDeleteSwipe { reveal in revealedDeletion = reveal ? .plan(plan.id) : nil })
         .background {
             if !taskStore.standaloneTasks.isEmpty {
                 GeometryReader { proxy in
@@ -410,15 +443,15 @@ struct TaskListView: View {
     }
 
     private func taskRow(_ task: TaskItem, canMoveUp: Bool = false, canMoveDown: Bool = false) -> some View {
-        TaskRow(task: task, allowsDrag: plan == nil, canMoveUp: canMoveUp, canMoveDown: canMoveDown, isDeleteVisible: taskShowingDeleteID == task.id,
-                onComplete: { taskShowingDeleteID = nil; taskStore.toggleCompletion(for: task.id) },
-                onTaskTap: { taskShowingDeleteID = nil; taskToEdit = task },
+        TaskRow(task: task, allowsDrag: plan == nil, canMoveUp: canMoveUp, canMoveDown: canMoveDown, isDeleteVisible: revealedDeletion == .task(task.id),
+                onComplete: { revealedDeletion = nil; taskStore.toggleCompletion(for: task.id) },
+                onTaskTap: { revealedDeletion = nil; taskToEdit = task },
                 onLongPress: { taskToEdit = task },
                 onConfigure: { taskToEdit = task },
                 onMoveToPlan: isActiveOverview && !taskStore.plans.isEmpty ? { taskChoosingPlan = task } : nil,
                 onCopy: task.isCompleted ? { copyDraft = task.newTaskDraft(in: taskStore.groups) } : nil, onArchive: task.isCompleted ? {
                     let archived = taskStore.archive(taskID: task.id)
-                    if archived { taskShowingDeleteID = nil }
+                    if archived { revealedDeletion = nil }
                     return archived
                 } : nil, onDelete: { requestDeletion(task) },
                 onDragChanged: { location, translation in
@@ -437,11 +470,7 @@ struct TaskListView: View {
             }
             .accessibilityAction(named: "Task details") { taskToEdit = task }
             .opacity(draggedTaskID == task.id ? 0 : 1)
-            .modifier(TaskRowSwipe { translation in
-                guard abs(translation.width) > abs(translation.height) else { return }
-                if translation.width < -45 { taskShowingDeleteID = task.id }
-                else if translation.width > 45 { taskShowingDeleteID = nil }
-            })
+            .modifier(RowDeleteSwipe { reveal in revealedDeletion = reveal ? .task(task.id) : nil })
     }
 
     private func taskFrameReader(for task: TaskItem) -> some View {
@@ -602,23 +631,29 @@ struct TaskListView: View {
 }
 
 /// Reject vertical movement before the row swipe can compete with scrolling.
-private struct TaskRowSwipe: ViewModifier {
-    let onEnded: (CGSize) -> Void
+private struct RowDeleteSwipe: ViewModifier {
+    let onSwipe: (Bool) -> Void
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.gesture(HorizontalTaskSwipe(onEnded: onEnded))
+            content.gesture(HorizontalRowSwipe(onEnded: finish))
         } else {
             content.simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
-                onEnded(value.translation)
+                finish(value.translation)
             })
         }
+    }
+
+    private func finish(_ translation: CGSize) {
+        let horizontal = abs(translation.width)
+        guard horizontal > 45, horizontal > abs(translation.height) else { return }
+        onSwipe(translation.width < 0)
     }
 }
 
 @available(iOS 18.0, *)
-private struct HorizontalTaskSwipe: UIGestureRecognizerRepresentable {
+private struct HorizontalRowSwipe: UIGestureRecognizerRepresentable {
     let onEnded: (CGSize) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {

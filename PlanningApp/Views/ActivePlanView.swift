@@ -82,7 +82,7 @@ private struct EditPlanView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TaskPlan
     @State private var confirmingDiscard = false
-    @State private var confirmingDeletion = false
+    @State private var planPendingDeletion: TaskPlan?
     @FocusState private var focus: PlanEditorField?
     let plan: TaskPlan
 
@@ -101,16 +101,11 @@ private struct EditPlanView: View {
                 Section {
                     Button("Delete plan", role: .destructive) {
                         focus = nil
-                        confirmingDeletion = true
+                        planPendingDeletion = plan
                     }
                     .accessibilityIdentifier("plan.delete")
-                    .alert("Delete plan?", isPresented: $confirmingDeletion) {
-                        Button("Delete", role: .destructive) {
-                            if taskStore.deletePlan(id: plan.id) { dismiss() }
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("“\(plan.title)” will be permanently deleted. Its tasks will become standalone and stay in their current tabs.")
+                    .confirmPlanDeletion($planPendingDeletion) { plan in
+                        if taskStore.deletePlan(id: plan.id) { dismiss() }
                     }
                 }
             }
@@ -136,5 +131,19 @@ private struct EditPlanView: View {
         }
         .modifier(ReminderPresentation())
         .protectDraft(draft != plan, confirming: $confirmingDiscard) { dismiss() }
+    }
+}
+
+extension View {
+    func confirmPlanDeletion(_ pending: Binding<TaskPlan?>, onConfirm: @escaping (TaskPlan) -> Void) -> some View {
+        alert("Delete plan?", isPresented: Binding(
+            get: { pending.wrappedValue != nil },
+            set: { if !$0 { pending.wrappedValue = nil } }
+        ), presenting: pending.wrappedValue) { plan in
+            Button("Delete", role: .destructive) { onConfirm(plan) }
+            Button("Cancel", role: .cancel) {}
+        } message: { plan in
+            Text("“\(plan.title)” will be permanently deleted. Its tasks will become standalone and stay in their current tabs.")
+        }
     }
 }

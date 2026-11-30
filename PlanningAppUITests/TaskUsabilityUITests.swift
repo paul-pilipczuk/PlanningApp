@@ -439,6 +439,40 @@ extension TaskUsabilityUITests {
         XCTAssertTrue(app.buttons["Complete Draft to keep"].waitForExistence(timeout: 4))
     }
 
+    func testPlanRowSwipesRevealDeleteAndPreserveScrolling() {
+        createPublicationPlan()
+        let plan = app.buttons["plan.row.Publication"]
+        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'plan.remove.'")).firstMatch
+        XCTAssertTrue(plan.isHittable)
+        let start = plan.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+                    withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["navigation.expand"].waitForExistence(timeout: 3))
+        XCTAssertFalse(remove.exists)
+        let list = app.scrollViews["taskList.active"]
+        list.swipeDown(velocity: .fast)
+        list.swipeDown(velocity: .fast)
+
+        plan.swipeLeft()
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        plan.swipeRight()
+        assertDisappears(remove)
+        plan.swipeLeft()
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        remove.tap()
+        let alert = app.alerts["Delete plan?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Publication")).firstMatch.exists)
+        alert.buttons["Cancel"].tap()
+        assertDisappears(alert)
+        XCTAssertTrue(plan.exists)
+        remove.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Delete"].tap()
+        assertDisappears(plan)
+        XCTAssertTrue(app.buttons["Complete Plan the week"].exists)
+    }
+
     private func createPublicationPlan(workflowEnabled: Bool = true) {
         app.buttons["task.add"].tap()
         XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 3))

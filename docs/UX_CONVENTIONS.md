@@ -7,7 +7,7 @@ Use these rules when adding or reviewing Planning interfaces.
 - Never insert word breaks or allow a long action title to split a word. Shorten the title or give it more space. Keep Dynamic Type readable; do not fix wrapping by shrinking accessibility text or clipping meaningful labels.
 - Action popouts use native menus attached to the invoking control; avoid page-wide anchors that point into empty space.
 - Keep permanent deletion destructive and explicitly confirmed. The confirmation names the task and explains that deletion cannot be undone.
-- Put Delete plan in the plan editor. Name the plan in the confirmation and explain that its tasks become standalone in their respective tabs. Match stages by name or use the first standalone stage.
+- Put Delete plan in the plan editor and reveal Delete on a plan row with the same horizontal swipe used by tasks. Both actions show the same confirmation, which names the plan and explains that its tasks become standalone in their respective tabs. Match stages by name or use the first standalone stage.
 - Use sentence case for headings and labels. Preserve system text-size, contrast, motion, and transparency preferences.
 - All main pages share a large-to-compact scrolling header, soft content edge, and stable floating navigation. The title blends into its page background. A page that fits on screen does not need artificial scrolling.
 - Responsiveness and low resource use are standing design requirements, including on older supported iPhones. Measure interaction costs and follow [performance guidance](PERFORMANCE.md) when adding features or effects.

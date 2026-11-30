@@ -26,6 +26,7 @@ This does not claim to solve every accessibility need. It is a foundation intend
 | Tap task text | Opens task details without changing completion |
 | Hold a task without moving, or choose Edit from its ellipsis menu | Opens task details, including description, group, and reminders |
 | Swipe left on an active task | Reveals a Delete button |
+| Swipe left on a plan | Reveals Delete. Confirm to remove the plan and keep its tasks as standalone tasks |
 | Remove a completed task | Offers Archive or confirmed permanent deletion |
 | Copy a completed or archived task | Opens a prefilled new task; Add selects Active and Cancel retains the original page/scroll |
 | Restore an archived task | Returns it to Completed without restarting reminders |
